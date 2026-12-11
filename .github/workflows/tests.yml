@@ -37,9 +37,16 @@ jobs:
         run: python -c "import tkinter; root = tkinter.Tk(); root.withdraw(); print('Tk', tkinter.TkVersion); root.destroy()"
       - name: Tests
         shell: bash
-        run: python -X faulthandler build/test_times.py 2>&1 | tee tests.log
+        # -u: unbuffered, so a test that hangs is named by the last line of the log (the one
+        # test started and not finished) before the 15-minute stop in tests/__init__.py.
+        run: python -u -X faulthandler build/test_times.py 2>&1 | tee tests.log
       # Read back later without signing in (tools/ci_status.py): one annotation per failing test.
       - name: Name the failing tests
         if: failure()
         shell: bash
-        run: grep -E '^(FAIL|ERROR):|Fatal Python error|File ".*tests' tests.log | head -20 | sed 's/^/::error title=Failing test::/' || true
+        # GitHub shows at most 10 annotations per step, so the test names are one each (8 at most)
+        # and the places and error messages are joined into one more.
+        run: |
+          grep -E '^(FAIL|ERROR):|Fatal Python error|Timeout \(' tests.log | tr -d '\r' | sort -u | head -8 | sed 's/^/::error title=Failing test::/' || true
+          where=$(grep -E 'File ".*tests|^[A-Za-z_.]*(Error|Exception)(:|$)' tests.log | head -40 | tr -d '\r' | sed 's/^ *//' | paste -sd'|' - | cut -c1-3000)
+          echo "::error title=Where and why::$where"

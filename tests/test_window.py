@@ -15,6 +15,28 @@ from tests import synthetic
 from tests.test_catalog import age
 
 
+def job_threads_run_at_once(test):
+    """Make the window's job thread (`gently`, in Window._start) run at
+    once on the calling thread, undone when `test` ends. Other threads are
+    left real: `window.threading` is the one threading module, so a blanket
+    stand-in also caught the speed log's sampling thread, which loops until
+    the job ends and, run at once, never returned (the first CI hang)."""
+    real_thread = window.threading.Thread
+
+    class Now:
+        def __init__(self, target, daemon, args):
+            self.go = lambda: target(*args)
+
+        def start(self):
+            self.go()
+
+    def thread(target, daemon, args):
+        kind = Now if target.__name__ == "gently" else real_thread
+        return kind(target=target, daemon=daemon, args=args)
+    window.threading.Thread = thread
+    test.addCleanup(setattr, window.threading, "Thread", real_thread)
+
+
 class TestMarking(unittest.TestCase):
     def test_a_box_is_kept_in_video_pixels_whichever_way_it_was_dragged(self):
         """Catches a box dragged up-and-left coming out inside out, and a
@@ -490,15 +512,7 @@ class TestWindow(unittest.TestCase):
         again = window.Window(self.root)
         self.assertEqual(again.cores_level(), cpu.HALF)
 
-        class Now:                        # a thread that runs at once
-            def __init__(self, target, daemon, args):
-                self.go = lambda: target(*args)
-
-            def start(self):
-                self.go()
-        real_thread = window.threading.Thread
-        window.threading.Thread = Now
-        self.addCleanup(setattr, window.threading, "Thread", real_thread)
+        job_threads_run_at_once(self)
         seen = []
         again._start("Tracking…", lambda *given: seen.append(
             (given, cpu.at_once(), cpu._jobs)), "a", 2)
@@ -554,15 +568,7 @@ class TestWindow(unittest.TestCase):
         w = window.Window(self.root)
         w.files_home = home
 
-        class Now:                        # a thread that runs at once
-            def __init__(self, target, daemon, args):
-                self.go = lambda: target(*args)
-
-            def start(self):
-                self.go()
-        real_thread = window.threading.Thread
-        window.threading.Thread = Now
-        self.addCleanup(setattr, window.threading, "Thread", real_thread)
+        job_threads_run_at_once(self)
         on, said = [], []
         w._show_summary = said.append
         done = types.SimpleNamespace(out_dir=self.tmp, summary="All found.")

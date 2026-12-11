@@ -65,7 +65,7 @@ def main() -> int:
     suite = unittest.defaultTestLoader.discover(
         os.path.join(top, "tests"), top_level_dir=top)
     began = time.perf_counter()
-    result = unittest.TextTestRunner(resultclass=Timed).run(suite)
+    result = unittest.TextTestRunner(resultclass=Timed, verbosity=2).run(suite)
     print(report(result, time.perf_counter() - began))
     return 0 if result.wasSuccessful() else 1
 

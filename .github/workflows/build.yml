@@ -1,0 +1,71 @@
+name: Build apps
+
+# Builds the Apple-chip Mac and Windows apps (no Intel Mac). On a version tag (v0.1.0) the zipped
+# apps are attached to that version's release. Started by hand with no
+# tag, it only builds and checks them, and keeps the zips with the run.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Tag of an existing release to attach the apps to (empty: only build and check)'
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: macos-latest, name: mac-apple-silicon}
+          - {os: windows-latest, name: windows}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      TAG: ${{ inputs.release || (github.ref_type == 'tag' && github.ref_name) || '' }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Get the source
+        uses: actions/checkout@v4
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install what the app needs, and the app builder
+        run: python -m pip install -r requirements.txt pyinstaller
+      - name: Fetch the detector's model file
+        run: python -m gaze_items download-model
+      - name: Tests
+        # The same tests as "python -m unittest discover -s tests -t .",
+        # then where the time went on this system.
+        run: python build/test_times.py
+      - name: Build the app
+        run: python -m PyInstaller --noconfirm build/gaze_items.spec
+      - name: Check the built app works (no window)
+        run: python build/check_app.py
+      - name: Zip it
+        shell: bash
+        run: |
+          ZIP="GazeItems-${TAG:-build}-${{ matrix.name }}.zip"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            (cd dist && 7z a "../$ZIP" "Gaze Items" > /dev/null)
+          else
+            ditto -c -k --keepParent "dist/Gaze Items.app" "$ZIP"
+          fi
+          echo "ZIP=$ZIP" >> "$GITHUB_ENV"
+      - name: Keep the zip with this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ env.ZIP }}
+      - name: Attach it to the release
+        if: env.TAG != ''
+        shell: bash
+        run: |
+          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "Gaze Items ${TAG#v}" --notes "Apps built by GitHub."
+          gh release upload "$TAG" "$ZIP" --clobber

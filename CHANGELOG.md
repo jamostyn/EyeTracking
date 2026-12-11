@@ -1,0 +1,111 @@
+# Changes
+
+What changed in each shipped version, newest first. the release
+flow (RELEASING.md) uses a version's section as the notes of its release on GitHub.
+
+## 0.1.0 — 2026-12-08
+
+The first version.
+
+- **Step by step.** A long video can be tracked a minute at a time:
+  track a step, look at it in the viewer, correct, track it again, go
+  on to the next; "Done" tracks the whole video. Each step's run is
+  saved when it finishes.
+- **Progress.** While a run goes, the window says how far it has got
+  and roughly how long is left.
+- **Batch.** Several recordings can be tracked in one go for chosen
+  saved items, each in a tracking instance of its own called "Batch";
+  a report says what each run found.
+- **Outlines to check.** The viewer points out outlines whose shape is
+  like none of their item's angles (amber handles, a line on the
+  timeline, buttons to step through them), and greys the ones a
+  correction made since has probably fixed.
+- **Beside Pupil Cloud.** With Pupil Cloud's csv files in a
+  `pupil_cloud` folder inside the recording, the viewer can draw Pupil
+  Cloud's gaze as a blue ring, say which of its areas of interest the
+  eye is on and line them on the timeline, pair its areas with items,
+  and compare every fixation's answer from both.
+- **Faster tracking.** The slowest part of following items (finding
+  each frame's features) now uses several of the computer's cores at
+  once: more than twice as fast on a ten-core Mac, with the same
+  answers.
+- **Suggested frames.** The strip marks frames where the head, by the
+  glasses' movement data, had turned somewhere new and settled: places
+  to look for a new angle, with buttons to step through them.
+
+- **Objects.** Find items finds everyday objects in the glasses' video
+  (about 80 kinds); Track follows each through the video as the head
+  moves and lists which was looked at and when. Items can also be
+  outlined by hand, as a box or a clicked-out shape.
+- **Gaze only.** Track with no item listed finds none by itself: the
+  run has the gaze, the blinks and the gaze correction, and is quick.
+- **Reference angles.** Any frame can be added as another angle of the
+  items in it; a strip under the slider shows where the angles are, and
+  outlines can be adjusted by dragging their corners.
+- **Screen with markers.** For a screen showing AprilTag markers: gives
+  every gaze sample a position on the screen in the screen's own pixels.
+- **Tracking instances.** A recording can have several separate goes
+  at it, each with its own items, angles, saved items and results:
+  "New tracking instance…" starts an empty one, and a drop-down picks
+  the one being worked on.
+- **Naming a shape.** A finished shape brings up a box with a button
+  for every item there already is, and a field with "New item" for a
+  new name, in place of typing the name every time.
+- **Viewer.** The video with outlines and gaze drawn on, the looks in
+  order, totals per item, a timeline, and (screen mode) the gaze on the
+  screen drawn flat. Buttons and the arrow keys step one frame at a
+  time.
+- **Corners, Undo and Redo.** Right-click an outline's edge to add a
+  corner, or a corner to remove it; the last 10 changes can be undone
+  and redone.
+- **Saved items.** Keep an item for other recordings, combine its
+  angles from several videos, and choose which saved items each video
+  looks for.
+- **Correcting results.** In the viewer, drag an outline right on any
+  frame where it is wrong; it becomes another angle of that item for the
+  next run. Right-click the picture off every outline's edge for **New
+  item…**, then click round a thing or drag a box and name it: a new
+  item for the next run, or an angle of one the run missed there.
+- **Not here.** In the viewer, right-click inside an outline that is
+  not of its item at all and mark the item "not here" for that frame,
+  for the stretch of frames it was found in, or for the whole video.
+  The next run gives it no outline and no looks there.
+- **Outlines stay in the picture.** An item that runs off the edge of
+  the picture is outlined flat along that edge, and nothing can be
+  dragged or drawn past it, so every corner can be reached. A view
+  showing only part of its item can be marked **partial** (and is, by
+  itself, when its outline lies along the edge): it is used only where
+  no whole view of the item fits. A view partly off the picture no
+  longer stops a run.
+- **History.** Every run is recorded with the views it had and what it
+  found. **History…** lists the runs and charts the share of frames
+  each item was found in, run by run, to show what each set of angles
+  bought.
+- **List in frame order.** The items list is in the order of the
+  frames, not the order the entries were made in.
+- **Export.** The gaze as one csv file: the fixations in order, the
+  position at every timestamp, or the looks at items.
+- **Fixation screen.** Shows 10 dots between markers; a recording that
+  films it has its gaze corrected from them when it is tracked, with or
+  without items. The viewer says what the correction was, can draw the
+  original gaze beside the corrected, and outlines the fixation screen
+  while it is in view. A fixation screen whose showing is not saved on
+  this computer is named in the summary.
+- **Blinks.** The glasses' own blink list is read: the viewer says
+  **Blink** while one is going on and marks them on the timeline; a
+  tracked recording gets `blinks.csv` and a `blink id` on every gaze
+  sample taken during a blink.
+- **Eyes.** In the viewer, tick boxes show the eye cameras' picture for
+  the moment on show, outlines of the pupils and lids drawn on it from
+  the glasses' data (to see whether the data line up with the video),
+  and two discs the size of the pupils.
+- **Inbox and Recordings.** Drop the phone's folders in `Inbox` and
+  click **Scan inbox**: each recording is moved into its own tidy folder
+  in `Recordings` (phone files in `neon`, this program's files beside
+  them) and listed. Nothing is brought in twice or overwritten.
+- **Timestamps that match Pupil's.** Every csv carries `recording id`
+  and `timestamp [ns]` (start and end for fixations and looks): the
+  recording's own values under Pupil's own column names, so the files
+  join to Pupil's own exports without converting.
+- Reads a Neon recording as it comes off the phone; nothing is uploaded.
+- Apps for Mac (Apple Silicon and Intel) and Windows.

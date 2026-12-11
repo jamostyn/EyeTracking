@@ -1,0 +1,45 @@
+name: Tests
+
+# Runs the whole test suite (window tests included) on Windows and an Apple-chip
+# Mac for every push to the test branch dev-tests. Tests only: nothing is built or
+# released (that is "Build apps"). Uses made-up data only; the detector's model file
+# is fetched first because some tests run the detector.
+on:
+  push:
+    branches: [dev-tests]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false   # one system failing should not hide the other's result
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - name: Get the source
+        uses: actions/checkout@v4
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install what the app needs
+        run: python -m pip install -r requirements.txt
+      - name: Fetch the detector's model file
+        run: python -m gaze_items download-model
+      # The window tests skip themselves when Tk cannot start. Here that would hide a
+      # real gap, so fail loudly first instead.
+      - name: Check Tk works
+        run: python -c "import tkinter; root = tkinter.Tk(); root.withdraw(); print('Tk', tkinter.TkVersion); root.destroy()"
+      - name: Tests
+        shell: bash
+        run: python -X faulthandler build/test_times.py 2>&1 | tee tests.log
+      # Read back later without signing in (tools/ci_status.py): one annotation per failing test.
+      - name: Name the failing tests
+        if: failure()
+        shell: bash
+        run: grep -E '^(FAIL|ERROR):|Fatal Python error|File ".*tests' tests.log | head -20 | sed 's/^/::error title=Failing test::/' || true

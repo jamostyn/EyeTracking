@@ -322,7 +322,7 @@ class TestInTheWindow(_Windowed):
         self.assertEqual(str(bar.next_button.cget("state")), "disabled")
         w.track()
         self.assertEqual(self.started[-1][0], "Tracking…")
-        self.assertIsNone(self.started[-1][1][-1])
+        self.assertIsNone(self.started[-1][1][-2])
 
         bar.choose(stepwise.STEPS)
         self.assertEqual(w.track_button.cget("text"), "Track this step")
@@ -332,7 +332,7 @@ class TestInTheWindow(_Windowed):
         w.track()
         self.assertEqual(self.started[-1][0],
                          "Tracking step 1 of 4 (0:00 to 0:01)…")
-        self.assertEqual(self.started[-1][1][-1], bar.steps[0])
+        self.assertEqual(self.started[-1][1][-2], bar.steps[0])
         # What Track starts hands the step on to the run.
         seen = {}
         real = window.pipeline.run
@@ -364,7 +364,7 @@ class TestInTheWindow(_Windowed):
         self.assertEqual(bar.label_var.get(), "Step 2 of 4 (0:01 to 0:02)")
         self.assertEqual(w.frame_number, bar.steps[1][0])
         w.track()
-        self.assertEqual(self.started[-1][1][-1], bar.steps[1])
+        self.assertEqual(self.started[-1][1][-2], bar.steps[1])
         self.assertTrue(bar.go(1))
         self.assertTrue(bar.go(1))
         self.assertFalse(bar.go(1))
@@ -409,7 +409,7 @@ class TestInTheWindow(_Windowed):
         self.assertEqual(w.frame_number, w.steps_bar.steps[1][0])
         w.steps_bar.done()
         self.assertEqual(self.started[-1][0], "Tracking…")
-        self.assertIsNone(self.started[-1][1][-1])
+        self.assertIsNone(self.started[-1][1][-2])
         self.assertEqual(w.track_button.cget("text"), "Track")
         self.assertEqual(stepwise.load(self.folder, 4), (1, False))
 
@@ -441,7 +441,7 @@ class TestInTheWindow(_Windowed):
                       w.status_var.get())
         first.retrack()
         self.assertFalse(first.win.winfo_exists())
-        self.assertEqual(self.started[-1][1][-1], bar.steps[1])
+        self.assertEqual(self.started[-1][1][-2], bar.steps[1])
         w._busy = True
         w.handle(("done", Result))
         second = w.viewer

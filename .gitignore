@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+Recordings/
+models/
+gaze_items.log
+settings.json
+dist/
+build/gaze_items/
+selftest.txt
+saved_items/
+fixation_runs/
+Inbox/
+data_folder.local.txt
+private-words.local.txt
+.venv-build/

@@ -54,11 +54,12 @@ class SavedItemsBox:
         self.ticks = {}
         saved = library.rows(self.folder)
         if not saved:
-            ttk.Label(self.rows, foreground="#555", wraplength=420,
-                      justify="left",
-                      text="Nothing is saved yet. In the main window, "
-                           "select an item and press Save to library…"
-                      ).pack(anchor="w", pady=8)
+            empty = ttk.Label(
+                self.rows, foreground="#555", justify="left",
+                text="Nothing is saved yet. In the main window, "
+                     "select an item and press Save to library…")
+            empty.pack(fill="x", pady=8)
+            window_fit.wrap_label(empty, minimum=420)
         for name, count, sources in saved:
             line = ttk.Frame(self.rows)
             line.pack(fill="x", pady=1)

@@ -59,13 +59,14 @@ class TestWithoutAWindow(unittest.TestCase):
 
     def test_every_window_gets_its_size_from_window_fit(self):
         """Catches a new window or box that is never measured (it can be made so
-        small that its buttons vanish), and a typed-in smallest size."""
+        small that its buttons vanish), and a typed-in smallest size or wrap width."""
         package = Path(window_fit.__file__).parent
         for path in package.glob("*.py"):
             if path.name in ("fixation_window.py", "window_fit.py"):
                 continue
             text = path.read_text(encoding="utf-8")
             self.assertNotIn(".minsize(", text, path.name)
+            self.assertNotIn("wraplength=", text, path.name)     # wrap_label does it
             for node in ast.walk(ast.parse(text)):
                 if isinstance(node, ast.FunctionDef):
                     body = ast.get_source_segment(text, node)

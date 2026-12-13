@@ -9,7 +9,8 @@ flow (RELEASING.md) uses a version's section as the notes of its release on GitH
   buttons at the top left (Cmd+[ and Cmd+] on a Mac, Alt+Left and Alt+Right on Windows) that
   retrace where you were: the recording, the mode, the frame and the selected item, or in the
   viewer the moment. They only move; they never change corrections, and they are separate from
-  Undo and Redo. Sliding or playing is not recorded; jumps are.
+  Undo and Redo. Sliding or playing is not recorded; jumps are. To make room, the open recording's name
+  moved from the top row to the line below it, beside the tracking instance.
 - **Windows can no longer be made too small.** Every window and box now has a smallest
   size worked out from what is in it, so nothing is cut off or hidden behind something else;
   long lists and texts scroll, and the buttons stay in view. Windows open no bigger than the screen.

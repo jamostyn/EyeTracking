@@ -40,11 +40,23 @@ os.environ["GAZE_ITEMS_DATA"] = DATA_FOLDER
 atexit.register(shutil.rmtree, DATA_FOLDER, ignore_errors=True)
 
 # A crash that kills Python outright (Windows reports exit code 3) prints
-# where it was; a stuck test is stopped after 15 minutes (the whole suite
-# takes minutes, not more).
+# where it was. A test that gets stuck would otherwise hang silently: after
+# 2 minutes in one test, the place it is stuck at is printed and Python
+# stops (exit code 1). The time starts again at every test (the whole suite
+# takes minutes; no single test should take 2).
+STUCK_AFTER_S = 120
 faulthandler.enable()
-faulthandler.dump_traceback_later(900, exit=True)
+faulthandler.dump_traceback_later(STUCK_AFTER_S, exit=True)   # covers the imports
 atexit.register(faulthandler.cancel_dump_traceback_later)
+_run_test = unittest.TestCase.run
+
+
+def _run_with_fresh_time(test, result=None):
+    faulthandler.dump_traceback_later(STUCK_AFTER_S, exit=True)
+    return _run_test(test, result)
+
+
+unittest.TestCase.run = _run_with_fresh_time
 
 IN_SANDBOX = bool(os.environ.get("SANDBOX_RUNTIME"))
 if IN_SANDBOX:

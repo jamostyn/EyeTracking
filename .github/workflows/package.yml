@@ -1,0 +1,104 @@
+name: Package
+
+# Not started by itself: tests.yml (every push to dev-tests) and release.yml (every version tag) call it,
+# so a release does nothing a test push has not already done. On a Mac with an Apple chip and on
+# Windows: install the pinned tools, fetch the detector's model file, run the whole test suite (window
+# tests included), collect the libraries' licence notices, build the app, run the BUILT app's own
+# self-test without a window, zip it and work out the zip's SHA-256 (<zip>.sha256). With a release tag
+# the zip and its .sha256 are attached to the draft release that release.yml's "draft" job made (only
+# that job creates a release: drafts do not lock a tag, so two jobs each creating one made two). Without
+# a tag they are kept for 7 days as the run's files and no release is touched. Any failing step stops
+# that platform. Nothing is signed (that costs money). No Intel Mac build.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        default: ''          # '' = no release: nothing is attached to one
+
+# No "permissions:" here on purpose: the caller's apply (tests.yml read-only, release.yml write).
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false   # one system failing should not hide the other's result
+      matrix:
+        include:
+          - {os: macos-latest, name: mac-apple-silicon}
+          - {os: windows-latest, name: windows}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Get the source
+        uses: actions/checkout@v4
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: The tag must match the version inside the program
+        if: inputs.tag != ''
+        shell: bash
+        run: |
+          version="$(python -c "import gaze_items; print(gaze_items.__version__)")"
+          test "v$version" = "$TAG" || { echo "Tag $TAG but the program says version $version"; exit 1; }
+      - name: Install what the app needs, and the app builder (pinned versions)
+        run: python -m pip install -r requirements.txt -r requirements-build.txt
+      - name: Fetch the detector's model file
+        run: python -m gaze_items download-model
+      # The window tests skip themselves when Tk cannot start. Here that would hide a real gap,
+      # so fail loudly first instead.
+      - name: Check Tk works
+        run: python -c "import tkinter; root = tkinter.Tk(); root.withdraw(); print('Tk', tkinter.TkVersion); root.destroy()"
+      - name: Tests (the whole suite)
+        shell: bash
+        # The same tests as "python -m unittest discover -s tests -t .", then where the time went on
+        # this system. -u: unbuffered, so a test that hangs is named by the last line of the log
+        # (the one test started and not finished) before the 2-minute stop in tests/__init__.py.
+        run: python -u -X faulthandler build/test_times.py 2>&1 | tee tests.log
+      # Read back later without signing in (tools/ci_status.py): why a run was stopped, then one
+      # annotation per failing test with everything its assertion said.
+      - name: Name the failing tests
+        if: failure()
+        run: python build/failed_tests.py tests.log
+      - name: Collect the libraries' licence files (they go inside the app)
+        run: python build/collect_notices.py
+      - name: Build the app
+        run: python -m PyInstaller --noconfirm build/gaze_items.spec
+      - name: Check the built app works (no window)
+        run: python build/check_app.py
+      - name: The Mac app must be for the Apple chip
+        if: runner.os == 'macOS'
+        run: python -c "import platform; assert platform.machine() == 'arm64', platform.machine()"
+      - name: Zip it, and work out its SHA-256
+        shell: bash
+        run: |
+          ZIP="GazeItems-${TAG:-test}-${{ matrix.name }}.zip"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            (cd dist && 7z a "../$ZIP" "Gaze Items" > /dev/null)
+          else
+            ditto -c -k --keepParent "dist/Gaze Items.app" "$ZIP"
+          fi
+          python -c "import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], 'rb').read()).hexdigest() + '  ' + sys.argv[1])" "$ZIP" > "$ZIP.sha256"
+          cat "$ZIP.sha256"
+          echo "ZIP=$ZIP" >> "$GITHUB_ENV"
+      - name: Check the .sha256 file against the zip
+        shell: bash
+        run: python build/check_sha256.py "$ZIP.sha256"
+      - name: Attach it to the draft release (made by release.yml's draft job)
+        if: inputs.tag != ''
+        shell: bash
+        run: gh release upload "$TAG" "$ZIP" "$ZIP.sha256" --clobber
+      - name: Keep the built app with this run (no release)
+        if: inputs.tag == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            ${{ env.ZIP }}
+            ${{ env.ZIP }}.sha256
+          retention-days: 7
+          if-no-files-found: error

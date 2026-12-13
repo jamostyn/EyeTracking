@@ -1,0 +1,19 @@
+name: Tests
+
+# Runs for every push to the test branch dev-tests (never main, never a tag): the package workflow,
+# which is exactly what a release runs minus the release itself. On Windows and an Apple-chip Mac:
+# the whole test suite (window tests included), then the app is built, the built app checks itself
+# without a window, and the zip and its .sha256 are made and checked and kept with the run for 7 days.
+# Nothing is released. Uses made-up data only; the detector's model file is fetched first because
+# some tests run the detector.
+on:
+  push:
+    branches: [dev-tests]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    uses: ./.github/workflows/package.yml

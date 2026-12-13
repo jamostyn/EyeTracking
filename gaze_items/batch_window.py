@@ -12,7 +12,7 @@ The Batch box: choose the recordings and the saved items, and start
 import tkinter as tk
 from tkinter import ttk
 
-from gaze_items import catalog, library
+from gaze_items import catalog, library, window_fit
 from gaze_items.catalog_window import length, when
 
 
@@ -27,27 +27,43 @@ class BatchBox:
             "look for in each. Each recording is tracked in a tracking "
             "instance of its own called \"Batch\"; work done on it by hand "
             "is left as it is.")
-        ttk.Label(self.win, textvariable=self.said_var, padding=(12, 10),
-                  wraplength=760, justify="left").pack(anchor="w")
+        # Buttons first, at the bottom: they stay in view however short the
+        # window is; the tables above shrink and scroll.
+        buttons = ttk.Frame(self.win, padding=12)
+        buttons.pack(fill="x", side="bottom")
+        self.video_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(buttons, text="Also write the annotated videos",
+                        variable=self.video_var).pack(side="left")
+        ttk.Button(buttons, text="Run", command=self.run).pack(side="right")
+        ttk.Button(buttons, text="Close",
+                   command=self.win.destroy).pack(side="right", padx=6)
+        said = ttk.Label(self.win, textvariable=self.said_var,
+                         padding=(12, 10), justify="left")
+        said.pack(fill="x", anchor="w")
+        window_fit.wrap_label(said, variable=self.said_var)
         body = ttk.Frame(self.win, padding=(12, 0))
         body.pack(fill="both", expand=True)
+        left = ttk.Frame(body)
+        left.pack(side="left", fill="both", expand=True)
+        right = ttk.Frame(body)
+        right.pack(side="left", fill="y", padx=(10, 0))
         columns = (("when", "Recorded", 160), ("wearer", "Wearer", 100),
                    ("length", "Length", 60), ("folder", "Folder", 260))
         self.recordings = ttk.Treeview(
-            body, columns=[c[0] for c in columns], show="headings",
-            height=12, selectmode="extended")
+            left, columns=[c[0] for c in columns], show="headings",
+            height=5, selectmode="extended")
         for key, title, width in columns:
             self.recordings.heading(key, text=title)
             self.recordings.column(key, width=width, anchor="w")
-        self.recordings.pack(side="left", fill="both", expand=True)
-        self.saved = ttk.Treeview(body, columns=("item", "views"),
-                                  show="headings", height=12,
+        window_fit.add_bars(left, self.recordings)
+        self.saved = ttk.Treeview(right, columns=("item", "views"),
+                                  show="headings", height=5,
                                   selectmode="extended")
         self.saved.heading("item", text="Saved item")
         self.saved.heading("views", text="Views")
         self.saved.column("item", width=160, anchor="w")
         self.saved.column("views", width=50, anchor="w")
-        self.saved.pack(side="left", fill="y", padx=(10, 0))
+        window_fit.add_bars(right, self.saved)
         self.paths = {}
         for n, entry in enumerate(catalog.entries(home)):
             self.paths[str(n)] = entry.path
@@ -56,14 +72,7 @@ class BatchBox:
                 entry.name))
         for name, count, _sources in library.rows(library_folder):
             self.saved.insert("", "end", iid=name, values=(name, count))
-        buttons = ttk.Frame(self.win, padding=12)
-        buttons.pack(fill="x")
-        self.video_var = tk.BooleanVar(value=False)
-        ttk.Checkbutton(buttons, text="Also write the annotated videos",
-                        variable=self.video_var).pack(side="left")
-        ttk.Button(buttons, text="Run", command=self.run).pack(side="right")
-        ttk.Button(buttons, text="Close",
-                   command=self.win.destroy).pack(side="right", padx=6)
+        window_fit.fit(self.win)
 
     def chosen(self) -> tuple:
         """(the chosen recordings' folders, the chosen items' names), each

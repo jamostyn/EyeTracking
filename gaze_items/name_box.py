@@ -15,9 +15,14 @@ without putting it on the screen (for the tests).
 import tkinter as tk
 from tkinter import ttk
 
+from gaze_items import window_fit
+
 TITLE = "Name this item"
 NEW_BUTTON = "New item"
 PER_COLUMN = 10            # buttons down, before a new column begins
+MAX_COLUMNS = 4            # more names than fit make the columns longer, not more
+LIST_HEIGHT = 300          # the buttons scroll beyond this height
+NAME_LONGEST = 28          # a longer name is cut on its button (the name kept)
 
 
 def options(*lists) -> list:
@@ -46,12 +51,14 @@ class NameBox:
         self.buttons = []
         if self.names:
             ttk.Label(body, text="What is it? One of these:").pack(anchor="w")
-            grid = ttk.Frame(body)
-            grid.pack(fill="x", pady=(4, 10))
+            holder, grid = window_fit.scrolled(body, max_height=LIST_HEIGHT)
+            holder.pack(fill="x", pady=(4, 10))
+            down = max(PER_COLUMN, -(-len(self.names) // MAX_COLUMNS))
             for i, name in enumerate(self.names):
-                button = ttk.Button(grid, text=name,
+                button = ttk.Button(grid, text=window_fit.shorten(
+                                        name, NAME_LONGEST),
                                     command=lambda n=name: self.choose(n))
-                button.grid(row=i % PER_COLUMN, column=i // PER_COLUMN,
+                button.grid(row=i % down, column=i // down,
                             sticky="ew", padx=2, pady=1)
                 self.buttons.append(button)
             ttk.Label(body, text="or something new:").pack(anchor="w")
@@ -66,6 +73,7 @@ class NameBox:
         self.new_button = ttk.Button(bottom, text=NEW_BUTTON,
                                      command=self.new)
         self.new_button.pack(side="left", padx=(6, 0))
+        window_fit.fit(self.win)
         if show:
             self.win.transient(parent)
             # By the mouse, so an existing name is one short move away.

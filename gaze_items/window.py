@@ -101,7 +101,7 @@ from gaze_items import (absent, angles, batch, batch_window, catalog,
                         pipeline, recording, results, runs, runs_window,
                         screen, screen_pipeline, settings, speedlog,
                         steps_bar,
-                        stepwise, viewer)
+                        stepwise, viewer, window_fit)
 from gaze_items.history import History
 from gaze_items.marking import (ANGLE_COLOUR, EDGE_RADIUS_PX, GRAB_RADIUS_PX,
                                 Draft, Marking, fit, same_views, to_video)
@@ -121,6 +121,50 @@ HOW_FEW = ("{dots} down: click on round the edge (a shape needs "
 HOW_CLOSE = ("{dots} down: click the first dot (ringed) to close the "
              "shape. Right-click takes back the last dot; Esc gives the "
              "shape up.")
+# The help beside the picture (a small box that scrolls).
+HELP_OBJECTS = (
+    "Find items looks for everyday objects itself. "
+    "Remove what you do not want; Rename fixes a wrong "
+    "name, and the SAME name on two entries makes them "
+    "one item.\n\nAdd this angle: go to a frame that "
+    "shows the items from another side and press it. "
+    "Every item found there is learned from that side "
+    "too. Do it for as many frames as you like. Remove "
+    "this angle takes back the ones on the frame on "
+    "show.\n\nThe strip under the slider shows every "
+    "frame that holds an item (yellow) or an angle "
+    "(teal): click a tick or use the Angle buttons to "
+    "go there. Drag a corner handle to adjust an "
+    "outline; right-click its edge to add a corner "
+    "there, or a corner to remove it. Partial on/off "
+    "marks the selected entry as showing only PART of "
+    "its item (the rest off the picture or hidden): it "
+    "is then used only where no whole view fits. Undo "
+    "and Redo "
+    "(Ctrl/Cmd+Z, with Shift to redo) step through the "
+    "last 10 changes.\n\nSave to library keeps the selected "
+    "item for other recordings; saving under a name "
+    "already saved adds these angles to it. Saved "
+    "items picks which saved items this recording "
+    "looks for.\n\n"
+    "To mark something yourself: on a "
+    "frame that shows it clearly, click round its edge, "
+    "dot by dot, and click the first dot again to close "
+    "the shape. Right-click takes back the last dot; "
+    "Escape abandons the shape. Dragging makes a box."
+)
+HELP_SCREEN = (
+    "The layout says where the markers are on the "
+    "screen. For a gang-experiment session, choose that "
+    "session's Experiment_Log.csv (in its Data folder); "
+    "otherwise a screen_layout.json.\n\nThen press "
+    "Track. Every gaze sample is given a position on "
+    "the screen, in the screen's own pixels."
+)
+# The size the window opens at, or the screen's if that is smaller.
+MAIN_SIZE = (1200, 660)
+SUMMARY_SIZE = (860, 460)   # the summary box opens at this size, or the screen's if smaller
+SAVED_LONGEST = 160       # the saved-items line is cut here, so it stays a few lines
 # Added to Track's status when no item is listed: the run then has none.
 NO_ITEMS_NOTE = " (no items listed: gaze only)"
 
@@ -129,7 +173,6 @@ class Window:
     def __init__(self, root, restore=True):
         self.root = root
         root.title(f"Gaze Items {__version__}")
-        root.geometry("1280x860")
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.rec = None
         self.mode = tk.StringVar(value=settings.MODE_OBJECTS)
@@ -169,6 +212,7 @@ class Window:
         self._step_run = False           # it tracks one step only
         self.clock = time.monotonic      # stood in for by the tests
         self._build()
+        window_fit.fit(root, MAIN_SIZE)
         if restore:
             self._restore()
 
@@ -229,23 +273,33 @@ class Window:
     def _build(self):
         top = ttk.Frame(self.root, padding=(10, 8))
         top.pack(fill="x", side="top")
+        # Left: what is done with recordings (one, the list, the inbox,
+        # several at once). Then a line, then the fixation screen (not about
+        # any recording). Right: the mode.
         ttk.Button(top, text="Open recording…",
                    command=self.choose_recording).pack(side="left")
         ttk.Button(top, text="Recordings…",
                    command=self.show_recordings).pack(side="left", padx=(6, 0))
         ttk.Button(top, text="Scan inbox",
                    command=self.scan_inbox).pack(side="left", padx=(6, 0))
-        self.recording_var = tk.StringVar(value="No recording open.")
-        ttk.Label(top, textvariable=self.recording_var,
-                  foreground="#555").pack(side="left", padx=10)
+        self.batch_button = ttk.Button(top, text="Batch…",
+                                       command=self.show_batch)
+        self.batch_button.pack(side="left", padx=(6, 0))
+        ttk.Separator(top, orient="vertical").pack(side="left", fill="y",
+                                                   padx=10)
+        ttk.Button(top, text="Fixation screen",
+                   command=self.fixation_screen).pack(side="left")
         for label, value in (("Screen with markers", settings.MODE_SCREEN),
                              ("Objects", settings.MODE_OBJECTS)):
             ttk.Radiobutton(top, text=label, value=value, variable=self.mode,
                             command=self._mode_changed).pack(side="right",
                                                              padx=4)
         ttk.Label(top, text="Mode:").pack(side="right")
-        ttk.Button(top, text="Fixation screen",
-                   command=self.fixation_screen).pack(side="right", padx=14)
+        self.recording_var = tk.StringVar(value="No recording open.")
+        named = ttk.Label(top, textvariable=self.recording_var,
+                          foreground="#555", justify="left")
+        named.pack(side="left", padx=10, fill="x", expand=True)
+        window_fit.wrap_label(named, minimum=160, variable=self.recording_var)
 
         row = ttk.Frame(self.root, padding=(10, 0))
         row.pack(fill="x", side="top")
@@ -262,10 +316,7 @@ class Window:
             state="disabled")
         self.new_instance_button.pack(side="left", padx=(6, 0))
         # How much of the computer a job may take (cpu.py). Whatever is
-        # chosen, a job runs at low priority. In this row because it has
-        # room: beside the Track button the rows are full once a status
-        # is showing (measured off screen: 1,384 px of the window's
-        # 1,280 in the bottom bar, 1,296 in the row above it).
+        # chosen, a job runs at low priority.
         self.cores_var = tk.StringVar(value=cpu.LABELS[cpu.ALL])
         self.cores_box = ttk.Combobox(
             row, textvariable=self.cores_var, state="readonly", width=13,
@@ -293,6 +344,13 @@ class Window:
                             side="right", padx=(16, 0))
         self._speed_log = None           # the file of the job running
 
+        # The status line has the lowest row to itself: a long text wraps
+        # to the window's width instead of pushing the buttons out.
+        self.status_var = tk.StringVar(value="")
+        status = ttk.Label(self.root, textvariable=self.status_var,
+                           padding=(10, 0, 10, 4), justify="left")
+        status.pack(fill="x", side="bottom")
+        window_fit.wrap_label(status, minimum=200, variable=self.status_var)
         bottom = ttk.Frame(self.root, padding=(10, 6))
         bottom.pack(fill="x", side="bottom")
         self.track_button = ttk.Button(bottom, text="Track",
@@ -303,8 +361,6 @@ class Window:
                         variable=self.video_var).pack(side="left", padx=10)
         self.progress = ttk.Progressbar(bottom, length=260)
         self.progress.pack(side="left", padx=10)
-        self.status_var = tk.StringVar(value="")
-        ttk.Label(bottom, textvariable=self.status_var).pack(side="left")
         self.open_button = ttk.Button(bottom, text="Open results folder",
                                       command=self.open_results,
                                       state="disabled")
@@ -321,16 +377,13 @@ class Window:
         self.steps_bar = steps_bar.StepsBar(
             self.root, on_change=self._steps_changed, on_done=self.track)
         self.steps_bar.frame.pack(fill="x", side="bottom")
-        self.batch_button = ttk.Button(self.steps_bar.frame, text="Batch…",
-                                       command=self.show_batch)
-        self.batch_button.pack(side="left", padx=(16, 0))
 
         # Under the slider: where the reference frames are.
         strip_row = ttk.Frame(self.root, padding=(10, 0))
         strip_row.pack(fill="x", side="bottom")
         self.references_var = tk.StringVar(value="")
         ttk.Label(strip_row, textvariable=self.references_var,
-                  width=38).pack(side="right")
+                  width=54).pack(side="right")
         ttk.Button(strip_row, text="◀ Angle", width=8,
                    command=lambda: self.go_to_reference(-1)).pack(side="left")
         ttk.Button(strip_row, text="Angle ▶", width=8,
@@ -339,7 +392,8 @@ class Window:
                    command=lambda: self.go_to_suggested(-1)).pack(side="left")
         ttk.Button(strip_row, text="Suggested ▶", width=11,
                    command=lambda: self.go_to_suggested(1)).pack(side="right")
-        self.strip = tk.Canvas(strip_row, height=18, background="#1d1d23",
+        self.strip = tk.Canvas(strip_row, height=18, width=60,
+                               background="#1d1d23",
                                highlightthickness=0, cursor="hand2")
         self.strip.pack(side="left", fill="x", expand=True, padx=4)
         self.strip.bind("<Configure>", lambda _e: self._draw_strip())
@@ -360,97 +414,84 @@ class Window:
         ttk.Label(self.screen_side, text="Screen with markers").pack(
             anchor="w")
         self.layout_var = tk.StringVar(value="No screen layout chosen.")
-        ttk.Label(self.screen_side, textvariable=self.layout_var,
-                  wraplength=220, justify="left").pack(anchor="w", pady=4)
+        layout = ttk.Label(self.screen_side, textvariable=self.layout_var,
+                           justify="left")
+        layout.pack(anchor="w", fill="x", pady=4)
+        window_fit.wrap_label(layout, minimum=220, variable=self.layout_var)
         ttk.Button(self.screen_side, text="Choose screen layout…",
                    command=self.choose_layout).pack(fill="x", pady=4)
-        ttk.Label(self.screen_side, wraplength=220, justify="left",
-                  foreground="#555",
-                  text="The layout says where the markers are on the "
-                       "screen. For a gang-experiment session, choose that "
-                       "session's Experiment_Log.csv (in its Data folder); "
-                       "otherwise a screen_layout.json.\n\nThen press "
-                       "Track. Every gaze sample is given a position on "
-                       "the screen, in the screen's own pixels.").pack()
+        self._help_box(self.screen_side, HELP_SCREEN).pack(
+            fill="both", expand=True)
         side = ttk.Frame(body)
         self.objects_side = side
         side.pack(side="right", fill="y", padx=(8, 0))
         ttk.Label(side, text="Items marked").pack(anchor="w")
-        self.listbox = tk.Listbox(side, width=30, height=14)
-        self.listbox.pack(fill="y", expand=True)
-        self.find_button = ttk.Button(side, text="Find items",
-                                      command=self.find_items)
-        self.find_button.pack(fill="x", pady=(4, 0))
-        self.angle_button = ttk.Button(side, text="Add this angle",
-                                       command=self.add_angle)
-        self.angle_button.pack(fill="x", pady=(4, 0))
-        ttk.Button(side, text="Remove this angle",
-                   command=self.remove_angle).pack(fill="x", pady=(4, 0))
-        ttk.Button(side, text="Rename selected…",
-                   command=self.rename_selected).pack(fill="x", pady=(4, 0))
-        ttk.Button(side, text="Partial on/off (selected)",
-                   command=self.toggle_partial).pack(fill="x", pady=(4, 0))
-        ttk.Button(side, text="Remove selected",
-                   command=self.remove_selected).pack(fill="x", pady=4)
-        steps = ttk.Frame(side)
-        steps.pack(fill="x", pady=(0, 4))
-        self.undo_button = ttk.Button(steps, text="Undo", command=self.undo,
-                                      state="disabled")
-        self.undo_button.pack(side="left", fill="x", expand=True)
-        self.redo_button = ttk.Button(steps, text="Redo", command=self.redo,
-                                      state="disabled")
-        self.redo_button.pack(side="left", fill="x", expand=True, padx=(4, 0))
-        ttk.Button(side, text="Save to library…",
-                   command=self.save_selected_to_library).pack(fill="x")
-        ttk.Button(side, text="Saved items…",
-                   command=self.saved_items).pack(fill="x", pady=(4, 0))
+        holder = ttk.Frame(side)
+        holder.pack(fill="both", expand=True)
+        self.listbox = tk.Listbox(holder, width=30, height=4)
+        window_fit.add_bars(holder, self.listbox)
+        # The buttons sit in groups, a thin line between them, each group
+        # for what it acts on; they stay in view whatever the window's height.
+        buttons = ttk.Frame(side)
+        buttons.pack(fill="x", pady=(4, 0))
+        buttons.columnconfigure(0, weight=1, uniform="side")
+        buttons.columnconfigure(1, weight=1, uniform="side")
+
+        def put(row, column, widget):
+            widget.grid(row=row, column=column, sticky="ew",
+                        padx=(0, 2) if column == 0 else (2, 0), pady=2)
+            return widget
+
+        def line(row):
+            ttk.Separator(buttons).grid(row=row, column=0, columnspan=2,
+                                        sticky="ew", pady=4)
+
+        # The whole list of items marked.
+        self.find_button = put(0, 0, ttk.Button(
+            buttons, text="Find items", command=self.find_items))
+        self.undo_button = put(1, 0, ttk.Button(
+            buttons, text="Undo", command=self.undo, state="disabled"))
+        self.redo_button = put(1, 1, ttk.Button(
+            buttons, text="Redo", command=self.redo, state="disabled"))
+        line(2)
+        # The frame on show.
+        self.angle_button = put(3, 0, ttk.Button(
+            buttons, text="Add this angle", command=self.add_angle))
+        put(3, 1, ttk.Button(buttons, text="Remove this angle",
+                             command=self.remove_angle))
+        line(4)
+        # The item selected in the list.
+        put(5, 0, ttk.Button(buttons, text="Rename selected…",
+                             command=self.rename_selected))
+        put(5, 1, ttk.Button(buttons, text="Partial on/off (selected)",
+                             command=self.toggle_partial))
+        put(6, 0, ttk.Button(buttons, text="Remove selected",
+                             command=self.remove_selected))
+        line(7)
+        # The library of saved items (all of them, whatever is selected).
+        put(8, 0, ttk.Button(buttons, text="Save to library…",
+                             command=self.save_selected_to_library))
+        put(8, 1, ttk.Button(buttons, text="Saved items…",
+                             command=self.saved_items))
         self.saved_var = tk.StringVar(value="")
-        ttk.Label(side, textvariable=self.saved_var, wraplength=220,
-                  justify="left", foreground="#1f7a74").pack(anchor="w",
-                                                             pady=(2, 4))
-        ttk.Label(side, wraplength=220, justify="left", foreground="#555",
-                  text="Find items looks for everyday objects itself. "
-                       "Remove what you do not want; Rename fixes a wrong "
-                       "name, and the SAME name on two entries makes them "
-                       "one item.\n\nAdd this angle: go to a frame that "
-                       "shows the items from another side and press it. "
-                       "Every item found there is learned from that side "
-                       "too. Do it for as many frames as you like. Remove "
-                       "this angle takes back the ones on the frame on "
-                       "show.\n\nThe strip under the slider shows every "
-                       "frame that holds an item (yellow) or an angle "
-                       "(teal): click a tick or use the Angle buttons to "
-                       "go there. Drag a corner handle to adjust an "
-                       "outline; right-click its edge to add a corner "
-                       "there, or a corner to remove it. Partial on/off "
-                       "marks the selected entry as showing only PART of "
-                       "its item (the rest off the picture or hidden): it "
-                       "is then used only where no whole view fits. Undo "
-                       "and Redo "
-                       "(Ctrl/Cmd+Z, with Shift to redo) step through the "
-                       "last 10 changes.\n\nSave to library keeps the selected "
-                       "item for other recordings; saving under a name "
-                       "already saved adds these angles to it. Saved "
-                       "items picks which saved items this recording "
-                       "looks for.\n\n"
-                       "To mark something yourself: on a "
-                       "frame that shows it clearly, click round its edge, "
-                       "dot by dot, and click the first dot again to close "
-                       "the shape. Right-click takes back the last dot; "
-                       "Escape abandons the shape. Dragging makes a box."
-                  ).pack()
+        saved = ttk.Label(buttons, textvariable=self.saved_var,
+                          justify="left", foreground="#1f7a74")
+        saved.grid(row=9, column=0, columnspan=2, sticky="we", pady=(2, 0))
+        window_fit.wrap_label(saved, minimum=200, variable=self.saved_var)
+        self._help_box(side, HELP_OBJECTS).pack(fill="both", expand=True,
+                                                pady=(4, 0))
         self.listbox.bind("<<ListboxSelect>>", self._item_picked)
         picture = ttk.Frame(body)
         picture.pack(side="left", fill="both", expand=True)
         self.how_var = tk.StringVar(value="")
         how = ttk.Label(picture, textvariable=self.how_var,
                         foreground="#1f7a74", justify="left")
-        how.pack(anchor="w", pady=(0, 4))
+        how.pack(anchor="w", fill="x", pady=(0, 4))
         # In a narrow window the line wraps rather than losing its end.
-        picture.bind("<Configure>", lambda e: how.configure(
-            wraplength=max(e.width - 4, 100)))
-        self.canvas = tk.Canvas(picture, background="#17171c",
-                                highlightthickness=0, cursor="crosshair")
+        window_fit.wrap_label(how, minimum=100, variable=self.how_var)
+        self.canvas = tk.Canvas(picture, background="#17171c", width=320,
+                                height=160, highlightthickness=0,
+                                cursor="crosshair")
         self.canvas.pack(fill="both", expand=True)
         self.canvas.bind("<Configure>", lambda _e: self.show_frame())
         self.canvas.bind("<ButtonPress-1>", self._press)
@@ -466,6 +507,18 @@ class Window:
                      "<Control-Z>", "<Control-y>"):
             self.root.bind(keys, lambda _e: self.redo())
         self.root.bind("<Escape>", lambda _e: self.abandon_outline())
+
+    @staticmethod
+    def _help_box(parent, text):
+        """The help text, in a small box that scrolls (it is long)."""
+        holder = ttk.Frame(parent)
+        box = tk.Text(holder, width=30, height=3, wrap="word",
+                      relief="flat", background="#f4f4f4",
+                      foreground="#555")
+        box.insert("1.0", text)
+        box.configure(state="disabled")
+        window_fit.add_bars(holder, box)
+        return holder
 
     # --- recording -------------------------------------------------------------
     def choose_recording(self):
@@ -665,6 +718,7 @@ class Window:
             button.configure(state="normal" if tracked else "disabled")
         self._show_instances()
         self._say_how()
+        window_fit.refit(self.root)         # the other side panel is on show
 
     def _show_layout(self):
         path = screen_pipeline.layout_path(self.rec.path)
@@ -1254,8 +1308,9 @@ class Window:
     def _show_saved(self):
         names = (library.chosen(self.work_folder())
                  if self.rec is not None else [])
-        self.saved_var.set("Saved items looked for: " + ", ".join(names)
-                           if names else "")
+        self.saved_var.set(window_fit.shorten(
+            "Saved items looked for: " + ", ".join(names), SAVED_LONGEST)
+            if names else "")
 
     # --- finding the items ---------------------------------------------------------
     def find_items(self):
@@ -1522,10 +1577,13 @@ class Window:
         box = tk.Toplevel(self.root)
         box.transient(self.root)
         box.title("Summary")
-        widget = tk.Text(box, width=110, height=24, wrap="none")
+        holder = ttk.Frame(box)
+        holder.pack(fill="both", expand=True)
+        widget = tk.Text(holder, width=60, height=12, wrap="none")
+        window_fit.add_bars(holder, widget, horizontal=True)
         widget.insert("1.0", text)
         widget.configure(state="disabled")
-        widget.pack(fill="both", expand=True)
+        window_fit.fit(box, SUMMARY_SIZE)
         self.summary_window = box
 
     def view_results(self):

@@ -8,7 +8,7 @@ import time
 import tkinter as tk
 from tkinter import ttk
 
-from gaze_items import catalog
+from gaze_items import catalog, window_fit
 
 
 def when(start_ns) -> str:
@@ -35,26 +35,10 @@ class RecordingsBox:
         self.win.transient(parent)
         self.win.title("Recordings")
         self.said_var = tk.StringVar(value=said)
-        ttk.Label(self.win, textvariable=self.said_var, padding=(12, 10),
-                  wraplength=640, justify="left").pack(anchor="w")
-        frame = ttk.Frame(self.win, padding=(12, 0))
-        frame.pack(fill="both", expand=True)
-        columns = (("when", "Recorded", 170), ("wearer", "Wearer", 110),
-                   ("length", "Length", 60), ("tracked", "Tracked", 70),
-                   ("folder", "Folder", 300))
-        self.tree = ttk.Treeview(frame, columns=[c[0] for c in columns],
-                                 show="headings", height=14,
-                                 selectmode="browse")
-        for key, title, width in columns:
-            self.tree.heading(key, text=title)
-            self.tree.column(key, width=width, anchor="w")
-        bar = ttk.Scrollbar(frame, command=self.tree.yview)
-        self.tree.configure(yscrollcommand=bar.set)
-        self.tree.pack(side="left", fill="both", expand=True)
-        bar.pack(side="left", fill="y")
-        self.tree.bind("<Double-1>", lambda _e: self.open_selected())
+        # Buttons first, at the bottom: they stay in view however short the
+        # window is; the table above shrinks and scrolls.
         buttons = ttk.Frame(self.win, padding=12)
-        buttons.pack(fill="x")
+        buttons.pack(fill="x", side="bottom")
         ttk.Button(buttons, text="Scan inbox",
                    command=self.scan).pack(side="left")
         ttk.Button(buttons, text="Show inbox folder",
@@ -63,8 +47,26 @@ class RecordingsBox:
                    command=self.open_selected).pack(side="right")
         ttk.Button(buttons, text="Close",
                    command=self.win.destroy).pack(side="right", padx=6)
+        said_label = ttk.Label(self.win, textvariable=self.said_var,
+                               padding=(12, 10), justify="left")
+        said_label.pack(fill="x", anchor="w")
+        window_fit.wrap_label(said_label, variable=self.said_var)
+        frame = ttk.Frame(self.win, padding=(12, 0))
+        frame.pack(fill="both", expand=True)
+        columns = (("when", "Recorded", 170), ("wearer", "Wearer", 110),
+                   ("length", "Length", 60), ("tracked", "Tracked", 70),
+                   ("folder", "Folder", 300))
+        self.tree = ttk.Treeview(frame, columns=[c[0] for c in columns],
+                                 show="headings", height=6,
+                                 selectmode="browse")
+        for key, title, width in columns:
+            self.tree.heading(key, text=title)
+            self.tree.column(key, width=width, anchor="w")
+        window_fit.add_bars(frame, self.tree)
+        self.tree.bind("<Double-1>", lambda _e: self.open_selected())
         self.paths = {}
         self.fill()
+        window_fit.fit(self.win)
 
     def fill(self, select=()) -> None:
         """List what is in Recordings; `select`: paths to highlight."""

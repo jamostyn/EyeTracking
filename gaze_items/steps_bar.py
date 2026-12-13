@@ -49,7 +49,7 @@ class StepsBar:
         self.back_button.pack(side="left", padx=(16, 0))
         self.label_var = tk.StringVar(value="")
         ttk.Label(self.frame, textvariable=self.label_var,
-                  width=30, anchor="center").pack(side="left", padx=4)
+                  width=40, anchor="center").pack(side="left", padx=4)
         self.next_button = ttk.Button(self.frame, text="Step ▶", width=7,
                                       command=lambda: self.go(1))
         self.next_button.pack(side="left")

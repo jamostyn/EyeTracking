@@ -26,7 +26,7 @@ from tkinter import ttk
 import cv2
 import numpy as np
 
-from gaze_items import calibrate, fixation_seen
+from gaze_items import calibrate, fixation_seen, window_fit
 
 ORIGINAL_BGR = (0, 140, 255)     # the glasses' own gaze (blue, green, red)
 SCREEN_BGR = (255, 200, 60)      # the fixation screen's edge and dot
@@ -44,8 +44,10 @@ class CorrectionBar:
         self.frame = ttk.Frame(parent, padding=(10, 0))
         self.text = calibrate.short(
             calibrate.load(calibrate.path_for(path)), self.corrected())
-        ttk.Label(self.frame, text=self.text,
-                  foreground="#1f7a74").pack(side="left")
+        said = ttk.Label(self.frame, text=self.text, justify="left",
+                         foreground="#1f7a74")
+        said.pack(side="left", fill="x", expand=True)
+        window_fit.wrap_label(said, minimum=150)
         self.original_var = tk.BooleanVar(value=False)
         self.original_box = ttk.Checkbutton(
             self.frame, text="Original gaze", variable=self.original_var,
@@ -53,7 +55,8 @@ class CorrectionBar:
             state="normal" if self.corrected() else "disabled")
         self.original_box.pack(side="left", padx=(14, 0))
         self.seen_var = tk.StringVar(value="")
-        ttk.Label(self.frame, textvariable=self.seen_var,
+        # Wide enough for its longest text, so it never changes the bar's size.
+        ttk.Label(self.frame, textvariable=self.seen_var, width=34,
                   foreground="#2b6cb0").pack(side="left", padx=(14, 0))
 
     def corrected(self) -> bool:

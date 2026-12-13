@@ -23,11 +23,12 @@ are cloud.py's.
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from gaze_items import cloud, export, recording
+from gaze_items import cloud, export, recording, window_fit
 
 COLOUR = "#4aa3ff"              # Pupil Cloud's, on the timeline
 RING_BGR = (255, 163, 74)       # ... and on the picture (blue, green, red)
 NO_PAIR = "(no item)"
+ROWS_HEIGHT = 300               # the pairing rows scroll beyond this height
 
 
 class CloudBar:
@@ -66,8 +67,10 @@ class CloudBar:
                                          command=self.compare_box)
         self.compare_button.pack(side="left", padx=(4, 0))
         self.said_var = tk.StringVar(value="")
-        ttk.Label(self.frame, textvariable=self.said_var,
-                  foreground="#2b6cb0").pack(side="left", padx=(14, 0))
+        said = ttk.Label(self.frame, textvariable=self.said_var,
+                         foreground="#2b6cb0", justify="left")
+        said.pack(side="left", padx=(14, 0), fill="x", expand=True)
+        window_fit.wrap_label(said, minimum=150, variable=self.said_var)
         self._enable()
 
     def available(self) -> bool:
@@ -171,30 +174,33 @@ class CloudBar:
         box = tk.Toplevel(self.frame)
         box.transient(self.frame.winfo_toplevel())
         box.title("Pupil Cloud's areas and this run's items")
-        ttk.Label(box, text="Which item is each of Pupil Cloud's areas?",
-                  padding=(12, 10, 12, 4)).pack(anchor="w")
-        rows = ttk.Frame(box, padding=(12, 0))
-        rows.pack(fill="x")
         chosen = {}
-        for n, label in enumerate(self.data.labels()):
-            ttk.Label(rows, text=label).grid(row=n, column=0, sticky="w",
-                                             pady=2)
-            chosen[label] = tk.StringVar(
-                value=self.pairs.get(label, NO_PAIR))
-            ttk.Combobox(rows, textvariable=chosen[label], state="readonly",
-                         values=[NO_PAIR, *self.results.names],
-                         width=24).grid(row=n, column=1, padx=(12, 0))
 
         def keep():
             self.set_pairs({label: var.get()
                             for label, var in chosen.items()})
             box.destroy()
 
+        # Buttons first, at the bottom: they stay in view however many areas
+        # there are; the rows above scroll.
         buttons = ttk.Frame(box, padding=12)
-        buttons.pack(fill="x")
+        buttons.pack(fill="x", side="bottom")
         ttk.Button(buttons, text="Keep", command=keep).pack(side="right")
         ttk.Button(buttons, text="Cancel",
                    command=box.destroy).pack(side="right", padx=6)
+        ttk.Label(box, text="Which item is each of Pupil Cloud's areas?",
+                  padding=(12, 10, 12, 4)).pack(anchor="w")
+        holder, rows = window_fit.scrolled(box, max_height=ROWS_HEIGHT)
+        holder.pack(fill="both", expand=True, padx=(12, 0))
+        for n, label in enumerate(self.data.labels()):
+            ttk.Label(rows, text=window_fit.shorten(label, 40)).grid(
+                row=n, column=0, sticky="w", pady=2)
+            chosen[label] = tk.StringVar(
+                value=self.pairs.get(label, NO_PAIR))
+            ttk.Combobox(rows, textvariable=chosen[label], state="readonly",
+                         values=[NO_PAIR, *self.results.names],
+                         width=24).grid(row=n, column=1, padx=(12, 0))
+        window_fit.fit(box)
         box.chosen, box.keep = chosen, keep
         return box
 
@@ -220,11 +226,16 @@ class CloudBar:
         box = tk.Toplevel(self.frame)
         box.transient(self.frame.winfo_toplevel())
         box.title("This run beside Pupil Cloud")
-        text = tk.Text(box, width=78, height=18, font=("Courier", 12),
+        # Buttons first, at the bottom; the report above scrolls both ways.
+        buttons = ttk.Frame(box, padding=12)
+        buttons.pack(fill="x", side="bottom")
+        holder = ttk.Frame(box)
+        holder.pack(fill="both", expand=True, padx=12, pady=(12, 0))
+        text = tk.Text(holder, width=78, height=10, font=("Courier", 12),
                        wrap="none")
+        window_fit.add_bars(holder, text, horizontal=True)
         text.insert("1.0", cloud.report(result, self.pairs))
         text.configure(state="disabled")
-        text.pack(fill="both", expand=True, padx=12, pady=(12, 0))
 
         def save():
             path = filedialog.asksaveasfilename(
@@ -240,11 +251,10 @@ class CloudBar:
             except cloud.CloudError as e:
                 self.show_error(str(e))
 
-        buttons = ttk.Frame(box, padding=12)
-        buttons.pack(fill="x")
         ttk.Button(buttons, text="Save every fixation as csv…",
                    command=save).pack(side="right")
         ttk.Button(buttons, text="Close",
                    command=box.destroy).pack(side="right", padx=6)
+        window_fit.fit(box)
         box.text = text
         return box

@@ -13,7 +13,7 @@ rest is listed by name only and is part 2 of the onboarding.
    `fixation`/`fixation_seen`/`calibrate` (gaze correction), `runs`, `instances`, `library`, `batch`.
 4. **Reading a finished run, export**: `results`, `export`, `cloud`, `review`, `adjust`, `catalog`.
 5. **Windows (tkinter)**: `window` (main), `viewer`, `*_window`, `*_bar`, `name_box`, `drawing`,
-   `fixation_window`; `launch` (start the app cut loose from Terminal); `__main__` (command line);
+   `fixation_window`, `window_fit` (smallest sizes, wrapping, scrolling: every window uses it); `launch` (start the app cut loose from Terminal); `__main__` (command line);
    `selftest` (headless check a built app must pass).
 The tests mirror this: `tests/test_<module>.py`; `tests/synthetic.py` and `screen_scene.py` make the
 made-up recordings every pipeline test uses.

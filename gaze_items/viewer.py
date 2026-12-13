@@ -90,7 +90,7 @@ from PIL import Image, ImageTk
 
 from gaze_items import (absent, blinks, cloud_bar, correction_bar, drawing,
                         export, eyes, items, motion, name_box, onscreen,
-                        pipeline, recording, review)
+                        pipeline, recording, review, window_fit)
 from gaze_items.adjust import WHOLE, Adjustments, same_state
 from gaze_items.history import History
 from gaze_items.marking import (ANGLE_COLOUR, EDGE_RADIUS_PX, FIRST_COLOUR,
@@ -102,6 +102,8 @@ SPEEDS = (0.25, 0.5, 1.0, 2.0)
 PALETTE = ("#4e9af1", "#f1a14e", "#5fc97a", "#e0607e", "#b48af0",
            "#e8d44d", "#4ecfc9", "#f08a5d", "#9aa5b1", "#c9e265")
 ROW_HEIGHT = 16
+TIMELINE_ROWS_SHOWN = 5      # more rows than this scroll, so many items never make the window tall
+VIEWER_SIZE = (1240, 680)    # the size it opens at, or the screen's if smaller
 FRAME_KEYS = (("<Left>", -1), ("<Right>", 1))    # a key, and its step
 LABEL_WIDTH = 150
 INSET_WIDTH = 330            # the flat screen drawn beside the picture
@@ -180,7 +182,6 @@ class Viewer:
         self.win = tk.Toplevel(parent)
         self.win.transient(parent)
         self.win.title(TITLE + (f": {label}" if label else ""))
-        self.win.geometry("1380x900")
         self.win.protocol("WM_DELETE_WINDOW", self.close)
         self.frame_number = 0
         self.playing = False
@@ -200,42 +201,52 @@ class Viewer:
         self._fill_tables()
         self._judge()
         self.show_frame(start_frame)
+        window_fit.fit(self.win, VIEWER_SIZE)
 
     # --- widgets ---------------------------------------------------------------
     def _build(self):
         top = ttk.Frame(self.win, padding=(10, 8))
         top.pack(fill="x", side="top")
         self._top = top
-        self.looking_var = tk.StringVar(value="")
-        ttk.Label(top, textvariable=self.looking_var,
-                  font=("", 16, "bold")).pack(side="left")
-        self.blink_var = tk.StringVar(value="")
-        ttk.Label(top, textvariable=self.blink_var, foreground="#c0392b",
-                  font=("", 14, "bold")).pack(side="left", padx=(16, 0))
-        self.review_var = tk.StringVar(value="")
-        ttk.Label(top, textvariable=self.review_var,
-                  foreground="#9a7b1e").pack(side="left", padx=(16, 0))
+        line = ttk.Frame(top)
+        line.pack(fill="x")
+        # The right-hand parts first: they keep their room; the long text
+        # on the left wraps to what is left.
         self.time_var = tk.StringVar(value="")
-        ttk.Label(top, textvariable=self.time_var).pack(side="right")
+        ttk.Label(line, textvariable=self.time_var, width=30,
+                  anchor="e").pack(side="right")
         self.eyes_var = tk.BooleanVar(value=False)
         self.overlay_var = tk.BooleanVar(value=False)
         self.pupils_var = tk.BooleanVar(value=False)
         self.pupils_box = ttk.Checkbutton(
-            top, text="Pupil size", variable=self.pupils_var,
+            line, text="Pupil size", variable=self.pupils_var,
             command=self.eyes_changed)
         self.pupils_box.pack(side="right", padx=(0, 14))
         self.overlay_box = ttk.Checkbutton(
-            top, text="Eye overlay", variable=self.overlay_var,
+            line, text="Eye overlay", variable=self.overlay_var,
             command=self.eyes_changed)
         self.overlay_box.pack(side="right", padx=(0, 6))
         self.eyes_box = ttk.Checkbutton(
-            top, text="Eyes", variable=self.eyes_var,
+            line, text="Eyes", variable=self.eyes_var,
             command=self.eyes_changed)
         self.eyes_box.pack(side="right", padx=(0, 6))
+        self.blink_var = tk.StringVar(value="")
+        ttk.Label(line, textvariable=self.blink_var, foreground="#c0392b",
+                  font=("", 14, "bold"), width=6).pack(side="right",
+                                                        padx=(0, 16))
+        self.looking_var = tk.StringVar(value="")
+        looking = ttk.Label(line, textvariable=self.looking_var,
+                            font=("", 16, "bold"), justify="left")
+        looking.pack(side="left", fill="x", expand=True)
+        window_fit.wrap_label(looking, minimum=150,
+                              variable=self.looking_var)
+        self.review_var = tk.StringVar(value="")
+        review_line = ttk.Label(top, textvariable=self.review_var,
+                                foreground="#9a7b1e", justify="left")
+        review_line.pack(fill="x", anchor="w")
+        window_fit.wrap_label(review_line, variable=self.review_var)
         self.adjust_var = tk.StringVar(value="")
         self.adjust_row = ttk.Frame(self.win, padding=(10, 0))
-        ttk.Label(self.adjust_row, textvariable=self.adjust_var,
-                  foreground="#1f7a74").pack(side="left")
         ttk.Button(self.adjust_row, text="Track again",
                    command=self.retrack).pack(side="right")
         ttk.Button(self.adjust_row, text="Undo this frame's corrections",
@@ -246,6 +257,10 @@ class Viewer:
         self.undo_button = ttk.Button(self.adjust_row, text="Undo",
                                       command=self.undo)
         self.undo_button.pack(side="right", padx=6)
+        said = ttk.Label(self.adjust_row, textvariable=self.adjust_var,
+                         foreground="#1f7a74", justify="left")
+        said.pack(side="left", fill="x", expand=True)
+        window_fit.wrap_label(said, minimum=150, variable=self.adjust_var)
         for keys in ("<Command-z>", "<Control-z>"):
             self.win.bind(keys, lambda _e: self.undo())
         for keys in ("<Command-Shift-z>", "<Command-Z>", "<Control-Shift-z>",
@@ -303,19 +318,33 @@ class Viewer:
             self.win.bind(key, lambda _e, d=delta: self.step_frame(d))
             self.slider.bind(key, lambda _e, d=delta: self._key_on_slider(d))
 
+        rows = len(self.results.names) + (self.blinks is not None)
+        self._timeline_total = ROW_HEIGHT * rows + 8
+        shown = ROW_HEIGHT * min(rows, TIMELINE_ROWS_SHOWN) + 8
+        timeline_row = ttk.Frame(self.win, padding=(10, 0))
+        timeline_row.pack(fill="x", side="bottom")
         self.timeline = tk.Canvas(
-            self.win, height=ROW_HEIGHT * (len(self.results.names)
-                                           + (self.blinks is not None)) + 8,
-            background="#1d1d23", highlightthickness=0)
-        self.timeline.pack(fill="x", side="bottom", padx=10)
+            timeline_row, height=shown, width=200,
+            background="#1d1d23", highlightthickness=0,
+            scrollregion=(0, 0, 200, self._timeline_total))
+        if self._timeline_total > shown:       # many items: the rows scroll
+            bar = ttk.Scrollbar(timeline_row, orient="vertical",
+                                command=self.timeline.yview)
+            self.timeline.configure(yscrollcommand=bar.set)
+            bar.pack(side="right", fill="y")
+        self.timeline.pack(side="left", fill="x", expand=True)
         self.timeline.bind("<Configure>", lambda _e: self.draw_timeline())
         self.timeline.bind("<ButtonPress-1>", self._timeline_clicked)
         self.timeline.bind("<B1-Motion>", self._timeline_clicked)
+        self.timeline.bind("<MouseWheel>", lambda e: self.timeline.yview_scroll(
+            -1 if e.delta > 0 else 1, "units"))
 
         body = ttk.Frame(self.win, padding=(10, 0))
         body.pack(fill="both", expand=True)
-        side = ttk.Frame(body)
-        side.pack(side="right", fill="y", padx=(8, 0))
+        # The side column scrolls when the window is short: its pictures
+        # and tables keep their size, and the picture takes what is left.
+        side_holder, side = window_fit.scrolled(body)
+        side_holder.pack(side="right", fill="y", padx=(8, 0))
         # The eye panel sits above the lists; the holder keeps its place
         # while the panel is hidden.
         holder = ttk.Frame(side)
@@ -337,15 +366,15 @@ class Viewer:
         ttk.Label(side, text="Looks (click one to go to it)").pack(anchor="w")
         self.looks_tree = self._tree(side, (
             ("item", "Item", 150), ("start", "Start", 60),
-            ("end", "End", 60), ("seconds", "Lasted", 60)), height=14)
+            ("end", "End", 60), ("seconds", "Lasted", 60)), height=8)
         self.looks_tree.bind("<<TreeviewSelect>>", self._look_picked)
         ttk.Label(side, text="Items").pack(anchor="w", pady=(8, 0))
         self.items_tree = self._tree(side, (
             ("item", "Item", 130), ("view", "In view", 58),
             ("looked", "Looked at", 70), ("looks", "Looks", 46),
-            ("first", "First look", 70), ("now", "Now", 62)), height=10)
-        self.canvas = tk.Canvas(body, background="#17171c",
-                                highlightthickness=0)
+            ("first", "First look", 70), ("now", "Now", 62)), height=6)
+        self.canvas = tk.Canvas(body, background="#17171c", width=240,
+                                height=140, highlightthickness=0)
         self.canvas.pack(side="left", fill="both", expand=True)
         self.canvas.bind("<Configure>", lambda _e: self.show_frame())
         self.canvas.bind("<ButtonPress-1>",
@@ -952,6 +981,8 @@ class Viewer:
     def draw_timeline(self):
         canvas, names = self.timeline, self.results.names
         canvas.delete("all")
+        canvas.configure(scrollregion=(0, 0, max(canvas.winfo_width(), 1),
+                                       self._timeline_total))
         for row, (name, spans) in enumerate(self.results.timeline().items()):
             y = 4 + row * ROW_HEIGHT
             canvas.create_text(6, y + ROW_HEIGHT / 2, anchor="w",
@@ -997,7 +1028,7 @@ class Viewer:
     def _draw_cursor(self):
         self.timeline.delete("cursor")
         x = self._timeline_x(self.seconds())
-        self.timeline.create_line(x, 0, x, self.timeline.winfo_reqheight(),
+        self.timeline.create_line(x, 0, x, self._timeline_total,
                                   fill="#ffffff", tags="cursor")
 
     def _timeline_clicked(self, event):
@@ -1112,12 +1143,6 @@ class Viewer:
         box.transient(self.win)
         box.title("Export gaze data")
         choice = tk.StringVar(value=export.FIXATIONS)
-        for key, label, about in export.formats(self.results.out_dir):
-            ttk.Radiobutton(box, text=label, value=key,
-                            variable=choice).pack(anchor="w", padx=12,
-                                                  pady=(10, 0))
-            ttk.Label(box, text=about, foreground="#555", wraplength=420,
-                      justify="left").pack(anchor="w", padx=34)
 
         def save():
             path = filedialog.asksaveasfilename(
@@ -1137,11 +1162,20 @@ class Viewer:
             messagebox.showinfo("Exported", f"{rows} rows written to\n{path}",
                                 parent=self.win)
 
+        # Buttons first, at the bottom: they stay in view whatever the
+        # window's size.
         buttons = ttk.Frame(box, padding=12)
-        buttons.pack(fill="x")
+        buttons.pack(fill="x", side="bottom")
         ttk.Button(buttons, text="Save as…", command=save).pack(side="right")
         ttk.Button(buttons, text="Cancel",
                    command=box.destroy).pack(side="right", padx=6)
+        for key, label, about in export.formats(self.results.out_dir):
+            ttk.Radiobutton(box, text=label, value=key,
+                            variable=choice).pack(anchor="w", padx=12,
+                                                  pady=(10, 0))
+            ttk.Label(box, text=about, foreground="#555", wraplength=420,
+                      justify="left").pack(anchor="w", padx=34)
+        window_fit.fit(box)
         self.export_box = box
         return box
 

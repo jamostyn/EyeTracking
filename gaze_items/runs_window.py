@@ -18,13 +18,14 @@ work is runs.py's; this only shows it.
 import tkinter as tk
 from tkinter import ttk
 
-from gaze_items import runs
+from gaze_items import runs, window_fit
 
 TITLE = "Gaze items: history"
 PALETTE = ("#4e9af1", "#f1a14e", "#5fc97a", "#e0607e", "#b48af0",
            "#c9a227", "#2aa7a1", "#f08a5d", "#7f8b97", "#8fae2c")
 MEAN_COLOUR = "#17171c"
 MEAN_TAG = "mean"                # the mean line's tag on the chart
+RUNS_SIZE = (1000, 680)          # the size it opens at, or the screen's if smaller
 MARGIN = (52, 14, 170, 30)       # left, top, right (the key), bottom
 RUN_COLUMNS = (("run", "Run", 40), ("when", "When", 140),
                ("views", "Views", 50), ("change", "Since the run before", 230),
@@ -78,22 +79,25 @@ class RunsWindow:
         self.win = tk.Toplevel(parent)
         self.win.transient(parent)
         self.win.title(TITLE + (f": {label}" if label else ""))
-        self.win.geometry("1000x760")
-        self.runs_tree = self._tree(self.win, RUN_COLUMNS, 7)
-        self.runs_tree.pack(fill="x", padx=10, pady=(10, 6))
-        self.canvas = tk.Canvas(self.win, background="#ffffff", height=260,
-                                highlightthickness=1,
+        self.runs_tree = self._tree(self.win, RUN_COLUMNS, 4)
+        self.runs_tree.holder.pack(fill="x", padx=10, pady=(10, 6))
+        self.canvas = tk.Canvas(self.win, background="#ffffff", height=140,
+                                width=300, highlightthickness=1,
                                 highlightbackground="#c8c8c8")
         self.canvas.pack(fill="both", expand=True, padx=10)
         self.canvas.bind("<Configure>", lambda _e: self.draw_chart())
         self.picked_var = tk.StringVar(value="")
-        ttk.Label(self.win, textvariable=self.picked_var,
-                  padding=(10, 8, 10, 2)).pack(anchor="w")
-        self.items_tree = self._tree(self.win, ITEM_COLUMNS, 6)
-        self.items_tree.pack(fill="x", padx=10)
-        self.views_text = tk.Text(self.win, height=6, wrap="word",
+        picked = ttk.Label(self.win, textvariable=self.picked_var,
+                           padding=(10, 8, 10, 2), justify="left")
+        picked.pack(fill="x", anchor="w")
+        window_fit.wrap_label(picked, variable=self.picked_var)
+        self.items_tree = self._tree(self.win, ITEM_COLUMNS, 4)
+        self.items_tree.holder.pack(fill="both", expand=True, padx=10)
+        views_holder = ttk.Frame(self.win)
+        views_holder.pack(fill="both", expand=True, padx=10, pady=(6, 10))
+        self.views_text = tk.Text(views_holder, height=3, width=40, wrap="word",
                                   relief="flat", background="#f4f4f4")
-        self.views_text.pack(fill="x", padx=10, pady=(6, 10))
+        window_fit.add_bars(views_holder, self.views_text)
         self.picked = None
         for number, when, views, change, found, gaze, seconds, looks \
                 in runs.table(self.runs):
@@ -105,15 +109,20 @@ class RunsWindow:
         self.draw_chart()
         if self.runs:
             self.pick(len(self.runs) - 1)
+        window_fit.fit(self.win, RUNS_SIZE)
 
     @staticmethod
     def _tree(parent, columns, height):
-        tree = ttk.Treeview(parent, columns=[c[0] for c in columns],
+        """A table with its scrollbar; pack ``tree.holder``, not the tree."""
+        holder = ttk.Frame(parent)
+        tree = ttk.Treeview(holder, columns=[c[0] for c in columns],
                             show="headings", height=height,
                             selectmode="browse")
         for key, title, width in columns:
             tree.heading(key, text=title)
             tree.column(key, width=width, anchor="w")
+        window_fit.add_bars(holder, tree)
+        tree.holder = holder
         return tree
 
     def _run_picked(self, _event=None):

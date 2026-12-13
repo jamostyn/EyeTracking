@@ -3,6 +3,16 @@
 What changed in each shipped version, newest first. the release
 flow (RELEASING.md) uses a version's section as the notes of its release on GitHub.
 
+## Unreleased
+
+- **Windows can no longer be made too small.** Every window and box now has a smallest
+  size worked out from what is in it, so nothing is cut off or hidden behind something else;
+  long lists and texts scroll, and the buttons stay in view. Windows open no bigger than the screen.
+- **Buttons grouped by what they act on.** Batch moved up beside Recordings and Scan inbox;
+  Fixation screen is set apart from the Mode choice; Saved items has its own group beside
+  Save to library; the side panel's buttons sit in groups for the list, the frame on show and
+  the selected item.
+
 ## 0.1.0 — 2026-12-08
 
 The first version.

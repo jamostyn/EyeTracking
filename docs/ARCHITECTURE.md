@@ -6,7 +6,7 @@ rest is listed by name only and is part 2 of the onboarding.
 
 ## Layers (a module may import only from its own layer or below)
 1. **Data and arithmetic, no windows**: `recording`, `items`, `looks`, `settings`, `cpu`,
-   `computer`, `history`, `nodes`, `onscreen`, `marking`, `angles`, `motion`, `blinks`, `eyes`.
+   `computer`, `history` (Undo/Redo), `places` (Back/Forward; `nav_buttons` is its window side), `nodes`, `onscreen`, `marking`, `angles`, `motion`, `blinks`, `eyes`.
 2. **Finding and following**: `tracker` (an item in every frame), `detect` (the detector
    and its model file), `discover` (finding items nobody marked), `absent`, `stepwise`, `speedlog`.
 3. **A whole run**: `pipeline` (objects mode), `screen` + `screen_pipeline` (screen mode),

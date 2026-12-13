@@ -659,6 +659,24 @@ away what was undone, however far back you go: Redo is cleared only when
 you make a different change from there. Each window keeps its own
 history, which starts afresh when a recording is opened.
 
+### Back and Forward
+
+Top left of the main window and of the results viewer: **Back** and
+**Forward** (Cmd+[ and Cmd+] on a Mac, Alt+Left and Alt+Right on
+Windows). They retrace where you were, like a browser, and change
+nothing: no correction, item or result is touched, and they are not Undo
+and Redo. Each window has its own pair.
+
+- Main window: a step is opening a recording, changing the mode, a
+  click on the reference strip, the next or previous suggested or
+  reference frame, and picking an item in the list. Sliding the frame is
+  not a step: Back returns to the frame you had slid to. Going back to
+  another recording opens it as when opened by hand (nothing is
+  tracked); recordings no longer there are skipped. Both buttons are
+  grey while a run goes.
+- Results viewer: a step is a jump to a look or to a stretch to check,
+  and a click on the timeline. Frame steps, playing and dragging are not.
+
 ### Correcting an outline in the results
 
 Where the run has put an item plainly wrong in some frame, fix it there:

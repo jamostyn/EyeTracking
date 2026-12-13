@@ -93,6 +93,8 @@ from gaze_items import (absent, blinks, cloud_bar, correction_bar, drawing,
                         pipeline, recording, review, window_fit)
 from gaze_items.adjust import WHOLE, Adjustments, same_state
 from gaze_items.history import History
+from gaze_items.nav_buttons import NavButtons
+from gaze_items.places import Places
 from gaze_items.marking import (ANGLE_COLOUR, EDGE_RADIUS_PX, FIRST_COLOUR,
                                 GRAB_RADIUS_PX, Draft, box_outline, is_drag,
                                 shape_outline, to_video)
@@ -167,6 +169,7 @@ class Viewer:
         self._spans_then = tuple(spans)   # already in the run on show
         self.adjust = Adjustments(self.size, spans)
         self.history = History(self.adjust.state(), same_state)
+        self.places = Places()   # Back and Forward: frames (places.py)
         # Which outlines to point out as probably wrong: none without an
         # items file to judge them by (_judge).
         self.review = review.Review(results.locations, self.size)
@@ -203,6 +206,8 @@ class Viewer:
         self._fill_tables()
         self._judge()
         self.show_frame(start_frame)
+        self.places.note(self.frame_number)
+        self._show_nav()
         window_fit.fit(self.win, VIEWER_SIZE)
 
     # --- widgets ---------------------------------------------------------------
@@ -236,6 +241,7 @@ class Viewer:
         ttk.Label(line, textvariable=self.blink_var, foreground="#c0392b",
                   font=("", 14, "bold"), width=6).pack(side="right",
                                                         padx=(0, 16))
+        self.nav = NavButtons(line, self.go_back, self.go_forward)
         self.looking_var = tk.StringVar(value="")
         looking = ttk.Label(line, textvariable=self.looking_var,
                             font=("", 16, "bold"), justify="left")
@@ -323,6 +329,9 @@ class Viewer:
         for key, delta in FRAME_KEYS:
             self.win.bind(key, lambda _e, d=delta: self.step_frame(d))
             self.slider.bind(key, lambda _e, d=delta: self._key_on_slider(d))
+        # Back and Forward: on the slider too, whose own Left and Right
+        # keys would otherwise take Alt+Left as a frame step.
+        self.nav.bind_keys(self.win, self.slider)
 
         rows = len(self.results.names) + (self.blinks is not None)
         self._timeline_total = ROW_HEIGHT * rows + 8
@@ -340,7 +349,7 @@ class Viewer:
             bar.pack(side="right", fill="y")
         self.timeline.pack(side="left", fill="x", expand=True)
         self.timeline.bind("<Configure>", lambda _e: self.draw_timeline())
-        self.timeline.bind("<ButtonPress-1>", self._timeline_clicked)
+        self.timeline.bind("<ButtonPress-1>", self._timeline_pressed)
         self.timeline.bind("<B1-Motion>", self._timeline_clicked)
         self.timeline.bind("<MouseWheel>", lambda e: self.timeline.yview_scroll(
             -1 if e.delta > 0 else 1, "units"))
@@ -923,8 +932,10 @@ class Viewer:
         (-1) stretch to check; the frame gone to, or None at the ends."""
         frame = motion.step(self.review.frames(), self.frame_number, delta)
         if frame is not None:
+            self._note_frame()
             self.pause()
             self.show_frame(frame)
+            self._arrived()
         return frame
 
     def retrack(self) -> None:
@@ -1042,6 +1053,12 @@ class Viewer:
         self.timeline.create_line(x, 0, x, self._timeline_total,
                                   fill="#ffffff", tags="cursor")
 
+    def _timeline_pressed(self, event):
+        """A press is a jump (a step for Back); dragging on from it is not."""
+        self._note_frame()
+        self._timeline_clicked(event)
+        self._arrived()
+
     def _timeline_clicked(self, event):
         self.pause()
         self.seek(self._timeline_seconds(event.x))
@@ -1064,8 +1081,10 @@ class Viewer:
         if (self.results.looked[frame] != look.item
                 and frame + 1 < self.results.n_frames):
             frame += 1
+        self._note_frame()
         self.pause()
         self.show_frame(frame)
+        self._arrived()
 
     def _look_picked(self, _event=None):
         """The list's selection changed. A click on another look goes to
@@ -1093,6 +1112,38 @@ class Viewer:
         index = self.results.step_look(self.seconds(), delta)
         if index is not None:
             self.go_to_look(index)
+
+    # --- Back and Forward ------------------------------------------------------
+    # The place is the frame (the look and item at it follow from it). A
+    # jump (a look, a stretch to check, a press on the timeline) is a step;
+    # frame steps, playing and dragging are not: their frame is noted at
+    # the next jump or at Back. Only moves the picture: no correction is
+    # touched (Undo and Redo, above, are the ones that change those).
+    def _note_frame(self) -> None:
+        self.places.note(self.frame_number)
+
+    def _arrived(self) -> None:
+        self.places.visit(self.frame_number)
+        self._show_nav()
+
+    def _show_nav(self) -> None:
+        self.nav.show(self.places.can_back(), self.places.can_forward())
+
+    def go_back(self) -> bool:
+        return self._navigate(self.places.back)
+
+    def go_forward(self) -> bool:
+        return self._navigate(self.places.forward)
+
+    def _navigate(self, move) -> bool:
+        self._note_frame()
+        frame = move()
+        self._show_nav()
+        if frame is None:
+            return False
+        self.pause()
+        self.show_frame(frame)
+        return True
 
     # --- playing ---------------------------------------------------------------
     def toggle(self):

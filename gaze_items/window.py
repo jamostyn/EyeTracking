@@ -103,6 +103,8 @@ from gaze_items import (absent, angles, batch, batch_window, catalog,
                         steps_bar,
                         stepwise, viewer, window_fit)
 from gaze_items.history import History
+from gaze_items.nav_buttons import NavButtons
+from gaze_items.places import Places
 from gaze_items.marking import (ANGLE_COLOUR, EDGE_RADIUS_PX, GRAB_RADIUS_PX,
                                 Draft, Marking, fit, same_views, to_video)
 
@@ -207,6 +209,8 @@ class Window:
         self.fixation_folder = None      # None: fixation.py's own place
         self.files_home = None           # None: catalog.py's own place
         self.history = History((), same_views)
+        self.places = Places()           # Back and Forward (places.py)
+        self._moving = False             # Back or Forward is moving
         self._busy = False
         self._doing = ""                 # what the run going on is doing
         self._pace = None                # how far it is (stepwise.Pace)
@@ -235,6 +239,7 @@ class Window:
             if 0 <= frame < len(self.rec.frame_times):
                 self.slider.set(frame)
                 self.show_frame(frame)
+                self.places.note(self._place())
 
     def cores_level(self) -> str:
         """The level (cpu.LEVELS) chosen in the "While tracking, use"
@@ -277,6 +282,7 @@ class Window:
         # Left: what is done with recordings (one, the list, the inbox,
         # several at once). Then a line, then the fixation screen (not about
         # any recording). Right: the mode.
+        self.nav = NavButtons(top, self.go_back, self.go_forward)
         ttk.Button(top, text="Open recording…",
                    command=self.choose_recording).pack(side="left")
         ttk.Button(top, text="Recordings…",
@@ -511,6 +517,7 @@ class Window:
         for button in ("<ButtonPress-2>", "<ButtonPress-3>"):
             self.canvas.bind(
                 button, lambda e: self.right_click_at((e.x, e.y)))
+        self.nav.bind_keys(self.root)
         for keys in ("<Command-z>", "<Control-z>"):
             self.root.bind(keys, lambda _e: self.undo())
         for keys in ("<Command-Shift-z>", "<Command-Z>", "<Control-Shift-z>",
@@ -675,6 +682,7 @@ class Window:
                 messagebox.showerror("Not a recording", str(e),
                                      parent=self.root)
             return False
+        self._note_frame()           # where it was, for Back
         if self._cap is not None:
             self._cap.release()
         if self.viewer is not None and self.viewer.win.winfo_exists():
@@ -700,6 +708,7 @@ class Window:
         settings.save({"last_recording": rec.path, "last_frame": 0})
         self._load_instance()
         self.show_frame(0)
+        self._arrived()
         return True
 
     # --- modes -----------------------------------------------------------------
@@ -710,6 +719,7 @@ class Window:
         """Show the side panel of the mode chosen, and offer the results
         that mode has for the recording that is open."""
         self.draft.clear()
+        self._note_frame()           # where it was, for Back
         shown, hidden = ((self.screen_side, self.objects_side)
                          if self.screen_mode()
                          else (self.objects_side, self.screen_side))
@@ -733,6 +743,7 @@ class Window:
         self._show_instances()
         self._say_how()
         window_fit.refit(self.root)         # the other side panel is on show
+        self._arrived()
 
     def _show_layout(self):
         path = screen_pipeline.layout_path(self.rec.path)
@@ -1121,8 +1132,10 @@ class Window:
         chosen = self.selected_view()
         if chosen is not None and self.rec is not None and not self._busy:
             frame = self.marking.views[chosen].frame
+            self._note_frame()
             self.slider.set(frame)
             self.show_frame(frame)
+            self._arrived()
 
     def _refresh_list(self):
         self.listbox.delete(0, "end")
@@ -1180,8 +1193,10 @@ class Window:
         target = self.marking.strip_target(
             x, len(self.rec.frame_times), self.strip.winfo_width(),
             also=self.suggested_frames())
+        self._note_frame()
         self.slider.set(target)
         self.show_frame(target)
+        self._arrived()
 
     def suggested_frames(self) -> list:
         """The frames suggested for a new angle that no view answers
@@ -1196,8 +1211,10 @@ class Window:
         target = motion.step(self.suggested_frames(), self.frame_number,
                              delta)
         if target is not None:
+            self._note_frame()
             self.slider.set(target)
             self.show_frame(target)
+            self._arrived()
         return target
 
     def go_to_reference(self, delta):
@@ -1207,9 +1224,87 @@ class Window:
             return None
         target = self.marking.step_reference(self.frame_number, delta)
         if target is not None:
+            self._note_frame()
             self.slider.set(target)
             self.show_frame(target)
+            self._arrived()
         return target
+
+    # --- Back and Forward ------------------------------------------------------
+    # Places (places.py): (recording folder, mode, frame, (name, frame) of
+    # the item selected or None). Jumps make steps; sliding and playing do
+    # not: the frame reached is noted at the next jump, or at Back.
+    def _place(self):
+        if self.rec is None:
+            return None
+        chosen = None if self.screen_mode() else self.selected_view()
+        item = (None if chosen is None else
+                (self.marking.views[chosen].name,
+                 self.marking.views[chosen].frame))
+        return (self.rec.path, self.mode.get(), self.frame_number, item)
+
+    def _note_frame(self) -> None:
+        """Before a jump: the frame the person got to in this place, kept
+        in it (no step), so Back returns to where they were."""
+        here = self.places.current
+        if (not self._moving and self.rec is not None and here is not None
+                and here[0] == self.rec.path):
+            self.places.note(here[:2] + (self.frame_number,) + here[3:])
+
+    def _arrived(self) -> None:
+        """After a jump the person made: a step, unless Back or Forward."""
+        if not self._moving:
+            self.places.visit(self._place())
+        self._show_nav()
+
+    @staticmethod
+    def _exists(place) -> bool:
+        return os.path.isdir(place[0])
+
+    def _show_nav(self) -> None:
+        """The buttons: greyed with nowhere to go, and while a run goes
+        (a recording is not changed under it)."""
+        free = not self._busy
+        self.nav.show(free and self.places.can_back(self._exists),
+                      free and self.places.can_forward(self._exists))
+
+    def go_back(self) -> bool:
+        return self._navigate(self.places.back)
+
+    def go_forward(self) -> bool:
+        return self._navigate(self.places.forward)
+
+    def _navigate(self, move) -> bool:
+        """Show the place `move` gives. Only shows: nothing is tracked,
+        loaded or changed; another recording is opened as by hand."""
+        if self._busy:
+            return False
+        self._note_frame()
+        place = move(self._exists)
+        self._show_nav()
+        if place is None:
+            return False
+        self._moving = True
+        try:
+            return self._show_place(place)
+        finally:
+            self._moving = False
+            self._show_nav()
+
+    def _show_place(self, place) -> bool:
+        path, mode, frame, item = place
+        if mode != self.mode.get():
+            self.mode.set(mode)
+            self._mode_changed()
+        if self.rec is None or self.rec.path != path:
+            if not self.open_recording(path):
+                return False
+        frame = max(0, min(frame, len(self.rec.frame_times) - 1))
+        self.slider.set(frame)
+        self.show_frame(frame)
+        self.select_view(next((i for i, view in enumerate(self.marking.views)
+                               if item == (view.name, view.frame)), -1))
+        return True
 
     def remove_angle(self):
         """Take back the angles on the frame on show (Marking.remove_angle);
@@ -1351,6 +1446,7 @@ class Window:
 
     def _start(self, status, work, *args):
         self._busy = True
+        self._show_nav()
         for button in (self.track_button, self.find_button,
                        self.batch_button):
             button.configure(state="disabled")
@@ -1533,6 +1629,7 @@ class Window:
                     message[1], message[2], self.clock()))
             return
         self._busy = False
+        self._show_nav()
         self._pace = None
         # Where the job's speed log is, if it kept one: said with the
         # job's own last words.

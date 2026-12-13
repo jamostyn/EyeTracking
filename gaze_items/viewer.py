@@ -1184,8 +1184,10 @@ class Viewer:
             ttk.Radiobutton(box, text=label, value=key,
                             variable=choice).pack(anchor="w", padx=12,
                                                   pady=(10, 0))
-            ttk.Label(box, text=about, foreground="#555", wraplength=420,
-                      justify="left").pack(anchor="w", padx=34)
+            said = ttk.Label(box, text=about, foreground="#555",
+                             justify="left")
+            said.pack(fill="x", padx=34)
+            window_fit.wrap_label(said, minimum=420)
         window_fit.fit(box)
         self.export_box = box
         return box

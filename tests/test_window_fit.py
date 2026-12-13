@@ -1,15 +1,15 @@
 """Windows never hide or overlap anything (gaze_items/window_fit.py).
 
 Every window and dialog (the full-screen fixation screen excepted: participants see it, and it
-stays as it is) is built hidden, given a long status and many items, set to its smallest size,
-and every control is checked to be fully inside and not overlapping another. Needs a window:
-skipped in the agent sandbox, run on Jack's Mac and on GitHub.
-
-A withdrawn window may not lay out its children. Two checks do not depend on that and each
-fails on the layout before this change (which never set a smallest size, so every window could
-be dragged to 1 x 1): the smallest size is at least what the content asks for, and it is never
-more than the screen. The third (every control inside, none overlapping, none squeezed below
-what it asks for) needs the layout; it says so if the window gave none.
+stays as it is) is built with a long status and many items. Two kinds of check:
+- In a hidden window (everywhere the tests run, skipped in the agent sandbox): the smallest
+  size is at least what the content asks for and never more than the screen. A hidden window
+  that was never shown is not laid out, so nothing about positions can be read from it.
+- Positions (every control fully inside its window and none overlapping or squeezed) are read
+  from a REAL, shown window, set to its smallest size. That puts a window on the screen, so it
+  runs only on GitHub's test machines (env GITHUB_ACTIONS), never on Jack's computer.
+Findings are collected, one short line each, and reported together at the end of the test, so
+one run names every window that has a problem.
 """
 
 import datetime
@@ -26,17 +26,10 @@ from tests.test_editing import _Windowed
 from tests.test_runs import WHEN, _rows, _views
 
 SMALL_SCREEN = (1280, 720)        # the smallest screen a window has to fit
+ON_GITHUB = bool(os.environ.get("GITHUB_ACTIONS"))
+SHOW_WAIT_S = 10                  # longest wait for a window to be shown and settled
 LONG = ("a very long line of status that goes on and on, much further than "
         "any window is wide, naming things such as a recording and its steps, " * 4)
-
-
-def descendants(widget):
-    import tkinter as tk
-    for child in widget.winfo_children():
-        if isinstance(child, tk.Toplevel):
-            continue
-        yield child
-        yield from descendants(child)
 
 
 def settle(win):
@@ -47,26 +40,58 @@ def settle(win):
         win.update()
 
 
+def show_and_wait(win, size=None):
+    """Put the window on the screen (GitHub only) and wait, at most SHOW_WAIT_S, until it is
+    shown and has stopped changing size (and has `size`, when given). Returns its size."""
+    try:
+        win.transient("")          # a dialog of a hidden window would stay hidden with it
+    except Exception:
+        pass
+    win.deiconify()
+    if size:
+        win.geometry(f"{size[0]}x{size[1]}")
+    end = time.monotonic() + SHOW_WAIT_S
+    seen, still = None, 0
+    while time.monotonic() < end:
+        win.update()
+        now = (win.winfo_width(), win.winfo_height())
+        still = still + 1 if now == seen and win.winfo_viewable() else 0
+        seen = now
+        if still >= 5 and (size is None or now == tuple(size)):
+            break
+        time.sleep(0.05)
+    return seen
+
+
 class _Fits(_Windowed):
+    def setUp(self):
+        super().setUp()
+        self.problems = []
+
+    def report(self):
+        """Fail with every finding of this test, one per line."""
+        if self.problems:
+            self.fail("\n" + "\n".join(self.problems))
+
     def check(self, win, name):
-        """The window at its smallest size: nothing hidden, cut off or overlapping."""
+        """The window's smallest size, and (on GitHub) the window at that size."""
         settle(win)
         need = (win.winfo_reqwidth(), win.winfo_reqheight())
         limit = window_fit.screen_limit(win)
         smallest = tuple(int(v) for v in win.wm_minsize())
-        self.assertGreaterEqual(
-            smallest, tuple(min(n, m) for n, m in zip(need, limit)),
-            f"{name}: its smallest size {smallest} is less than its content asks for {need}")
-        self.assertLessEqual(smallest[0], limit[0], f"{name}: wider than the screen")
-        self.assertLessEqual(smallest[1], limit[1], f"{name}: taller than the screen")
-        win.geometry(f"{smallest[0]}x{smallest[1]}")
-        win.update_idletasks()
-        self.assertEqual(
-            (win.winfo_width(), win.winfo_height()), smallest,
-            f"{name}: the hidden window gave no real layout, so inside/overlap not checked")
+        wanted = tuple(min(n, m) for n, m in zip(need, limit))
+        if smallest[0] < wanted[0] or smallest[1] < wanted[1]:
+            self.problems.append(f"{name}: smallest size {smallest} is below what its content asks for {need}")
+        if smallest[0] > limit[0] or smallest[1] > limit[1]:
+            self.problems.append(f"{name}: smallest size {smallest} is larger than the screen allows {limit}")
+        if not ON_GITHUB:
+            return          # positions need a shown window: never on Jack's computer
+        size = show_and_wait(win, smallest)
+        if size != smallest:
+            self.problems.append(f"{name}: at its smallest size {smallest} the window is {size}")
         self._inside_and_apart(win, win, name)
 
-    def _inside_and_apart(self, window_, parent, name):
+    def _inside_and_apart(self, win, parent, name):
         kids = [c for c in parent.winfo_children()
                 if c.winfo_manager() in ("pack", "grid", "place")
                 and c.winfo_class() != "Toplevel"]
@@ -74,26 +99,29 @@ class _Fits(_Windowed):
         for c in kids:
             x, y, w, h = c.winfo_x(), c.winfo_y(), c.winfo_width(), c.winfo_height()
             where = f"{name}: {c.winfo_class()} {c}"
-            self.assertGreaterEqual(x, 0, where)
-            self.assertGreaterEqual(y, 0, where)
-            self.assertLessEqual(x + w, parent.winfo_width(), f"{where} cut off on the right")
-            self.assertLessEqual(y + h, parent.winfo_height(), f"{where} cut off at the bottom")
-            self.assertGreaterEqual(w, c.winfo_reqwidth(), f"{where} squeezed in width")
-            self.assertGreaterEqual(h, c.winfo_reqheight(), f"{where} squeezed in height")
+            if x < 0 or y < 0:
+                self.problems.append(f"{where} starts outside the window")
+            if x + w > parent.winfo_width():
+                self.problems.append(f"{where} is cut off on the right")
+            if y + h > parent.winfo_height():
+                self.problems.append(f"{where} is cut off at the bottom")
+            if w < c.winfo_reqwidth() or h < c.winfo_reqheight():
+                self.problems.append(
+                    f"{where} is squeezed to {w}x{h}, it asks for {c.winfo_reqwidth()}x{c.winfo_reqheight()}")
             boxes.append((c, x, y, x + w, y + h))
         for i, (a, ax1, ay1, ax2, ay2) in enumerate(boxes):
             for b, bx1, by1, bx2, by2 in boxes[i + 1:]:
-                overlap = min(ax2, bx2) - max(ax1, bx1) > 0 and min(ay2, by2) - max(ay1, by1) > 0
-                self.assertFalse(overlap, f"{name}: {a} overlaps {b}")
+                if min(ax2, bx2) - max(ax1, bx1) > 0 and min(ay2, by2) - max(ay1, by1) > 0:
+                    self.problems.append(f"{name}: {a} overlaps {b}")
         for c in kids:
-            self._inside_and_apart(window_, c, name)
+            self._inside_and_apart(win, c, name)
 
     def starts_on_the_screen(self, win, wanted, name):
-        self.assertLessEqual(wanted[0], SMALL_SCREEN[0], f"{name}: asks for more than 1280 wide")
-        self.assertLessEqual(wanted[1], SMALL_SCREEN[1], f"{name}: asks for more than 720 high")
+        if wanted[0] > SMALL_SCREEN[0] or wanted[1] > SMALL_SCREEN[1]:
+            self.problems.append(f"{name}: asks to open at {wanted}, more than 1280x720")
         w, h = (int(v) for v in win.wm_geometry().split("+")[0].split("x"))
-        self.assertLessEqual(w, win.winfo_screenwidth(), f"{name}: opens wider than the screen")
-        self.assertLessEqual(h, win.winfo_screenheight(), f"{name}: opens taller than the screen")
+        if w > win.winfo_screenwidth() or h > win.winfo_screenheight():
+            self.problems.append(f"{name}: opens at {w}x{h}, larger than the screen")
 
     def _hide(self, box):
         box.withdraw()
@@ -124,6 +152,7 @@ class TestMainWindow(_Fits):
         w.mode.set(window.settings.MODE_OBJECTS)
         w._mode_changed()
         self.check(w.root, "main window, back to items")
+        self.report()
 
     def test_the_summary_box(self):
         """Catches a summary box with no scrollbars, or bigger than the screen."""
@@ -133,6 +162,7 @@ class TestMainWindow(_Fits):
         self._hide(w.summary_window)
         self.starts_on_the_screen(w.summary_window, window.SUMMARY_SIZE, "summary box")
         self.check(w.summary_window, "summary box")
+        self.report()
 
 
 class TestDialogs(_Fits):
@@ -153,6 +183,7 @@ class TestDialogs(_Fits):
         self._hide(box.win)
         box.said_var.set(LONG)
         self.check(box.win, "batch box")
+        self.report()
 
     def test_the_recordings_box(self):
         """Catches the buttons pushed out by 60 recordings, and a long scan report cutting off."""
@@ -161,6 +192,7 @@ class TestDialogs(_Fits):
             box = catalog_window.RecordingsBox(self.root, lambda p: None, said=LONG)
         self._hide(box.win)
         self.check(box.win, "recordings box")
+        self.report()
 
     def test_the_saved_items_box(self):
         """Catches OK and Cancel pushed out by 60 saved items, and long names cutting off."""
@@ -173,6 +205,7 @@ class TestDialogs(_Fits):
             empty = library_window.SavedItemsBox(self.root, [], lambda names: None)
         self._hide(empty.win)
         self.check(empty.win, "saved items box, nothing saved")
+        self.report()
 
     def test_the_name_box(self):
         """Catches the name buttons growing wider and taller than the screen with 150 items."""
@@ -180,6 +213,7 @@ class TestDialogs(_Fits):
                                show=False)
         self.addCleanup(lambda: box.win.winfo_exists() and box.win.destroy())
         self.check(box.win, "name box")
+        self.report()
 
 
 class TestResultWindows(_Fits):
@@ -199,6 +233,7 @@ class TestResultWindows(_Fits):
         box = v.export_dialog()
         self._hide(box)
         self.check(box, "export box")
+        self.report()
 
     def test_the_history_window_with_many_runs(self):
         """Catches the table, chart and views text cut off when short, tables with no
@@ -214,6 +249,7 @@ class TestResultWindows(_Fits):
         self._hide(box.win)
         self.starts_on_the_screen(box.win, runs_window.RUNS_SIZE, "history window")
         self.check(box.win, "history window")
+        self.report()
 
 
 if __name__ == "__main__":

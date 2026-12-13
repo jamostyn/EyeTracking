@@ -130,21 +130,35 @@ def scrolled(parent: tk.Misc, max_height: int | None = None):
     canvas.pack(side="left", fill="both", expand=True)
     inner = ttk.Frame(canvas)
     window_id = canvas.create_window(0, 0, window=inner, anchor="nw")
+    # What was last set. Setting the same value again is skipped: on some systems it still
+    # sends a resize event, and the two handlers below would keep feeding each other (a
+    # frozen window). The first two are what the canvas asks for, the last what the content
+    # is stretched to.
+    last = {"asked": None, "stretched": None, "busy": False}
 
     def place(_event=None):
         need_w, need_h = inner.winfo_reqwidth(), inner.winfo_reqheight()
-        have_w, have_h = canvas.winfo_width(), canvas.winfo_height()
-        canvas.itemconfigure(window_id, width=max(have_w, need_w),
-                             height=max(have_h, need_h))
-        canvas.configure(scrollregion=(0, 0, max(have_w, need_w), max(have_h, need_h)))
+        size = (max(canvas.winfo_width(), need_w), max(canvas.winfo_height(), need_h))
+        if size != last["stretched"]:
+            last["stretched"] = size
+            canvas.itemconfigure(window_id, width=size[0], height=size[1])
+            canvas.configure(scrollregion=(0, 0, size[0], size[1]))
 
     def measure(_event=None):
-        need_w, need_h = inner.winfo_reqwidth(), inner.winfo_reqheight()
-        want_h = SCROLL_VIEW_HEIGHT if max_height is None else min(need_h, max_height)
-        if (int(canvas.cget("width")), int(canvas.cget("height"))) != (need_w, want_h):
-            canvas.configure(width=need_w, height=want_h)
-            refit(canvas.winfo_toplevel())
-        place()
+        if last["busy"]:        # a change made here sent us back: nothing new to measure
+            return
+        last["busy"] = True
+        try:
+            need_w, need_h = inner.winfo_reqwidth(), inner.winfo_reqheight()
+            want = (need_w, SCROLL_VIEW_HEIGHT if max_height is None
+                    else min(need_h, max_height))
+            if want != last["asked"]:
+                last["asked"] = want
+                canvas.configure(width=want[0], height=want[1])
+                refit(canvas.winfo_toplevel())
+            place()
+        finally:
+            last["busy"] = False
 
     def wheel(event):
         step = -1 if (event.delta > 0 or getattr(event, "num", 0) == 4) else 1

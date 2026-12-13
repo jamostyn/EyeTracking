@@ -38,15 +38,10 @@ jobs:
       - name: Tests
         shell: bash
         # -u: unbuffered, so a test that hangs is named by the last line of the log (the one
-        # test started and not finished) before the 15-minute stop in tests/__init__.py.
+        # test started and not finished) before the 2-minute stop in tests/__init__.py.
         run: python -u -X faulthandler build/test_times.py 2>&1 | tee tests.log
-      # Read back later without signing in (tools/ci_status.py): one annotation per failing test.
+      # Read back later without signing in (tools/ci_status.py): why a run was stopped, then one
+      # annotation per failing test with everything its assertion said.
       - name: Name the failing tests
         if: failure()
-        shell: bash
-        # GitHub shows at most 10 annotations per step, so the test names are one each (8 at most)
-        # and the places and error messages are joined into one more.
-        run: |
-          grep -E '^(FAIL|ERROR):|Fatal Python error|Timeout \(' tests.log | tr -d '\r' | sort -u | head -8 | sed 's/^/::error title=Failing test::/' || true
-          where=$(grep -E 'File ".*tests|^[A-Za-z_.]*(Error|Exception)(:|$)' tests.log | head -40 | tr -d '\r' | sed 's/^ *//' | paste -sd'|' - | cut -c1-3000)
-          echo "::error title=Where and why::$where"
+        run: python build/failed_tests.py tests.log

@@ -102,6 +102,7 @@ SPEEDS = (0.25, 0.5, 1.0, 2.0)
 PALETTE = ("#4e9af1", "#f1a14e", "#5fc97a", "#e0607e", "#b48af0",
            "#e8d44d", "#4ecfc9", "#f08a5d", "#9aa5b1", "#c9e265")
 ROW_HEIGHT = 16
+LOOKING_LONGEST = 40         # an item's name is cut here in the large "Looking at" line
 TIMELINE_ROWS_SHOWN = 5      # more rows than this scroll, so many items never make the window tall
 VIEWER_SIZE = (1240, 680)    # the size it opens at, or the screen's if smaller
 FRAME_KEYS = (("<Left>", -1), ("<Right>", 1))    # a key, and its step
@@ -197,6 +198,7 @@ class Viewer:
         self.blinks = blinks.read(results.rec).blinks
         self.eye_shown = None            # the eye panel's picture, if up
         self._eye_photo = None
+        self._eye_size = None            # the eye panel's, while it is up
         self._build()
         self._fill_tables()
         self._judge()
@@ -246,17 +248,21 @@ class Viewer:
         review_line.pack(fill="x", anchor="w")
         window_fit.wrap_label(review_line, variable=self.review_var)
         self.adjust_var = tk.StringVar(value="")
+        # The frame's button, a line, then the whole run's (packed from the
+        # right).
         self.adjust_row = ttk.Frame(self.win, padding=(10, 0))
         ttk.Button(self.adjust_row, text="Track again",
-                   command=self.retrack).pack(side="right")
-        ttk.Button(self.adjust_row, text="Undo this frame's corrections",
-                   command=self.undo_frame).pack(side="right", padx=6)
+                   command=self.retrack).pack(side="right", padx=(6, 0))
         self.redo_button = ttk.Button(self.adjust_row, text="Redo",
                                       command=self.redo)
         self.redo_button.pack(side="right")
         self.undo_button = ttk.Button(self.adjust_row, text="Undo",
                                       command=self.undo)
         self.undo_button.pack(side="right", padx=6)
+        ttk.Separator(self.adjust_row, orient="vertical").pack(
+            side="right", fill="y", padx=(6, 0))
+        ttk.Button(self.adjust_row, text="Undo this frame's corrections",
+                   command=self.undo_frame).pack(side="right")
         said = ttk.Label(self.adjust_row, textvariable=self.adjust_var,
                          foreground="#1f7a74", justify="left")
         said.pack(side="left", fill="x", expand=True)
@@ -465,7 +471,8 @@ class Viewer:
 
         looked = results.looked[n]
         self.looking_var.set(
-            f"Looking at: {looked}" if looked
+            "Looking at: " + window_fit.shorten(looked, LOOKING_LONGEST)
+            if looked
             else ("Looking at: nothing marked" if results.points[n] is not None
                   else "No gaze in this frame"))
         self.blink_var.set(
@@ -523,6 +530,10 @@ class Viewer:
 
     def _draw_eyes(self):
         picture = self.eye_shown = self.eye_picture()
+        size = None if picture is None else picture.shape[:2]
+        if size != self._eye_size:       # the side column holds more, or less
+            self._eye_size = size
+            window_fit.refit(self.win)
         if picture is None:
             self.eye_label.pack_forget()
             self._eye_photo = None

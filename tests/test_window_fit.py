@@ -1,149 +1,127 @@
 """Windows never hide or overlap anything (gaze_items/window_fit.py).
 
-Every window and dialog (the full-screen fixation screen excepted: participants see it, and it
-stays as it is) is built with a long status and many items. Two kinds of check:
-- In a hidden window (everywhere the tests run, skipped in the agent sandbox): the smallest
-  size is at least what the content asks for and never more than the screen. A hidden window
-  that was never shown is not laid out, so nothing about positions can be read from it.
-- Positions (every control fully inside its window and none overlapping or squeezed) are read
-  from a REAL, shown window, set to its smallest size. That puts a window on the screen, so it
-  runs only on GitHub's test machines (env GITHUB_ACTIONS), never on Jack's computer.
-Findings are collected, one short line each, and reported together at the end of the test, so
-one run names every window that has a problem.
+- What can be told without a window runs everywhere: every window is measured by window_fit, and
+  a wrapped text keeps to the room its label has.
+- Every window and dialog (the full-screen fixation screen excepted: participants see it, and it
+  stays as it is) is opened over the shown main window, as in the app, filled with long texts and
+  many items, made its smallest size and looked over (tests/window_checks.py). That puts windows
+  on the screen, so it runs only on GitHub's test machines (env GITHUB_ACTIONS), never on Jack's
+  computer.
 """
 
+import ast
 import datetime
 import os
 import shutil
-import time
 import types
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from gaze_items import (batch_window, catalog_window, library_window,
-                        name_box, runs, runs_window, viewer, window, window_fit)
+                        name_box, recording, runs, runs_window, viewer, window,
+                        window_fit)
+from tests import STUCK_AFTER_S, synthetic, window_checks
+from tests.test_cloud import SPANS, _CloudFiles
 from tests.test_editing import _Windowed
 from tests.test_runs import WHEN, _rows, _views
 
-SMALL_SCREEN = (1280, 720)        # the smallest screen a window has to fit
 ON_GITHUB = bool(os.environ.get("GITHUB_ACTIONS"))
-SHOW_WAIT_S = 10                  # longest wait for a window to be shown and settled
 LONG = ("a very long line of status that goes on and on, much further than "
         "any window is wide, naming things such as a recording and its steps, " * 4)
 
 
-def settle(win):
-    """Let the pending re-measuring (window_fit.refit) happen."""
-    for _ in range(3):
-        win.update_idletasks()
-        time.sleep(window_fit.REFIT_DELAY_MS / 1000 + 0.02)
-        win.update()
+class _Label:
+    """Stands in for a ttk label with 12 and 10 pixels of padding and 7 pixel wide digits."""
+
+    def __init__(self):
+        self.options = {"font": "made-up", "padding": (12, 4, 10, 4), "wraplength": ""}
+        self.tk = types.SimpleNamespace(call=lambda *_: 7)
+        self.cget = self.options.get
+        self.configure = lambda **options: self.options.update(options)
+        self.winfo_fpixels = float
+        self.winfo_toplevel = types.SimpleNamespace      # no window built: refit does nothing
+
+    def bind(self, _event, handler, add=None):
+        self.resized = handler
 
 
-def show_and_wait(win, size=None):
-    """Put the window on the screen (GitHub only) and wait, at most SHOW_WAIT_S, until it is
-    shown and has stopped changing size (and has `size`, when given). Returns its size."""
-    try:
-        win.transient("")          # a dialog of a hidden window would stay hidden with it
-    except Exception:
-        pass
-    win.deiconify()
-    if size:
-        win.geometry(f"{size[0]}x{size[1]}")
-    end = time.monotonic() + SHOW_WAIT_S
-    seen, still = None, 0
-    while time.monotonic() < end:
-        win.update()
-        now = (win.winfo_width(), win.winfo_height())
-        still = still + 1 if now == seen and win.winfo_viewable() else 0
-        seen = now
-        if still >= 5 and (size is None or now == tuple(size)):
-            break
-        time.sleep(0.05)
-    return seen
+class TestWithoutAWindow(unittest.TestCase):
+    def test_a_wrapped_text_keeps_to_the_room_inside_its_label(self):
+        """Catches text wrapped at the label's full width, padding included (the
+        end of every line cut off), and a label that asks for less room than
+        the width it wraps at (both so until 2026-12-13)."""
+        label = _Label()
+        window_fit.wrap_label(label, minimum=160)
+        self.assertGreaterEqual(label.options["width"] * 7, 160)
+        label.resized(types.SimpleNamespace(width=500))
+        self.assertEqual(label.options["wraplength"], 500 - 22)
+
+    def test_every_window_gets_its_size_from_window_fit(self):
+        """Catches a new window or box that is never measured (it can be made so
+        small that its buttons vanish), and a typed-in smallest size."""
+        package = Path(window_fit.__file__).parent
+        for path in package.glob("*.py"):
+            if path.name in ("fixation_window.py", "window_fit.py"):
+                continue
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn(".minsize(", text, path.name)
+            for node in ast.walk(ast.parse(text)):
+                if isinstance(node, ast.FunctionDef):
+                    body = ast.get_source_segment(text, node)
+                    if "tk.Toplevel(" in body or "tk.Tk(" in body and "Window(" not in body:
+                        self.assertIn("window_fit.fit(", body, f"{path.name}: {node.name}")
 
 
+@unittest.skipUnless(ON_GITHUB, "shows windows: runs only on GitHub")
 class _Fits(_Windowed):
     def setUp(self):
         super().setUp()
-        self.problems = []
-
-    def report(self):
-        """Fail with every finding of this test, one per line."""
-        if self.problems:
-            self.fail("\n" + "\n".join(self.problems))
+        limit = mock.patch.object(window_fit, "screen_limit", window_checks.laptop_limit)
+        limit.start()
+        self.addCleanup(limit.stop)
+        self.found = []
+        # An error in a handler is only printed by Tk; here it is a finding.
+        self.root.report_callback_exception = lambda _kind, error, _trace: \
+            self.found.append(f"error in a handler: {error!r}")
+        self.events = window_checks.Events(self.root, STUCK_AFTER_S - 20)
+        self.addCleanup(self.events.stop)
+        # The main window is up before any box opens over it, as in the app.
+        self.root.deiconify()
+        self.assertTrue(window_checks.settle(self.root, self.events),
+                        "the main window did not come up")
 
     def check(self, win, name):
-        """The window's smallest size, and (on GitHub) the window at that size."""
-        settle(win)
-        need = (win.winfo_reqwidth(), win.winfo_reqheight())
-        limit = window_fit.screen_limit(win)
-        smallest = tuple(int(v) for v in win.wm_minsize())
-        wanted = tuple(min(n, m) for n, m in zip(need, limit))
-        if smallest[0] < wanted[0] or smallest[1] < wanted[1]:
-            self.problems.append(f"{name}: smallest size {smallest} is below what its content asks for {need}")
-        if smallest[0] > limit[0] or smallest[1] > limit[1]:
-            self.problems.append(f"{name}: smallest size {smallest} is larger than the screen allows {limit}")
-        if not ON_GITHUB:
-            return          # positions need a shown window: never on Jack's computer
-        size = show_and_wait(win, smallest)
-        if size != smallest:
-            self.problems.append(f"{name}: at its smallest size {smallest} the window is {size}")
-        self._inside_and_apart(win, win, name)
+        self.found += [f"{name}: {f}" for f in window_checks.check(win, self.events)]
 
-    def _inside_and_apart(self, win, parent, name):
-        kids = [c for c in parent.winfo_children()
-                if c.winfo_manager() in ("pack", "grid", "place")
-                and c.winfo_class() != "Toplevel"]
-        boxes = []
-        for c in kids:
-            x, y, w, h = c.winfo_x(), c.winfo_y(), c.winfo_width(), c.winfo_height()
-            where = f"{name}: {c.winfo_class()} {c}"
-            if x < 0 or y < 0:
-                self.problems.append(f"{where} starts outside the window")
-            if x + w > parent.winfo_width():
-                self.problems.append(f"{where} is cut off on the right")
-            if y + h > parent.winfo_height():
-                self.problems.append(f"{where} is cut off at the bottom")
-            if w < c.winfo_reqwidth() or h < c.winfo_reqheight():
-                self.problems.append(
-                    f"{where} is squeezed to {w}x{h}, it asks for {c.winfo_reqwidth()}x{c.winfo_reqheight()}")
-            boxes.append((c, x, y, x + w, y + h))
-        for i, (a, ax1, ay1, ax2, ay2) in enumerate(boxes):
-            for b, bx1, by1, bx2, by2 in boxes[i + 1:]:
-                if min(ax2, bx2) - max(ax1, bx1) > 0 and min(ay2, by2) - max(ay1, by1) > 0:
-                    self.problems.append(f"{name}: {a} overlaps {b}")
-        for c in kids:
-            self._inside_and_apart(win, c, name)
+    def closes(self, win):
+        self.addCleanup(lambda: win.winfo_exists() and win.destroy())
+        return win
 
-    def starts_on_the_screen(self, win, wanted, name):
-        if wanted[0] > SMALL_SCREEN[0] or wanted[1] > SMALL_SCREEN[1]:
-            self.problems.append(f"{name}: asks to open at {wanted}, more than 1280x720")
-        w, h = (int(v) for v in win.wm_geometry().split("+")[0].split("x"))
-        if w > win.winfo_screenwidth() or h > win.winfo_screenheight():
-            self.problems.append(f"{name}: opens at {w}x{h}, larger than the screen")
-
-    def _hide(self, box):
-        box.withdraw()
-        self.addCleanup(lambda: box.winfo_exists() and box.destroy())
+    def finish(self):
+        if self.found:
+            self.fail(window_checks.report(self.found, self.events))
 
 
 class TestMainWindow(_Fits):
-    def _many(self, w):
-        for n in range(80):
-            w.listbox.insert("end", f"item number {n} with a long name")
-        w.status_var.set(LONG)
-        w.recording_var.set(LONG)
-        w.saved_var.set(window_fit.shorten(LONG, window.SAVED_LONGEST))
-        w.how_var.set(LONG)
+    def _window(self):
+        w = super()._window()
+        # _life_size made the picture say it is 800x600; here its real size counts.
+        del w.canvas.winfo_width, w.canvas.winfo_height
+        return w
 
     def test_the_main_window_in_both_modes_at_its_smallest_size(self):
         """Catches a control cut off or overlapped when the window is as small as it can be,
         with 80 items, a long status, a long recording name and a long saved-items line, in
-        each mode, and a window that opens bigger than a 1280 x 720 screen."""
+        each mode, and a window that needs more than a 1280 x 720 screen."""
         w = self._window()
-        self.starts_on_the_screen(w.root, window.MAIN_SIZE, "main window")
-        self._many(w)
+        for n in range(80):
+            w.listbox.insert("end", f"item number {n} with a long name")
+        w.status_var.set(LONG)
+        w.recording_var.set(window_fit.shorten(LONG, window.NAME_LONGEST)
+                            + "   123456 frames, 4115 s")
+        w.saved_var.set(window_fit.shorten(LONG, window.SAVED_LONGEST))
+        w.how_var.set(max(window.HOW_IDLE, window.HOW_FEW, window.HOW_CLOSE, key=len))
         self.check(w.root, "main window, items")
         w.mode.set(window.settings.MODE_SCREEN)
         w._mode_changed()
@@ -152,17 +130,15 @@ class TestMainWindow(_Fits):
         w.mode.set(window.settings.MODE_OBJECTS)
         w._mode_changed()
         self.check(w.root, "main window, back to items")
-        self.report()
+        self.finish()
 
     def test_the_summary_box(self):
         """Catches a summary box with no scrollbars, or bigger than the screen."""
         w = self._window()
         w._show_summary("a line of the summary " * 20 + "\n" + "\n".join(
             f"line {n}" for n in range(300)))
-        self._hide(w.summary_window)
-        self.starts_on_the_screen(w.summary_window, window.SUMMARY_SIZE, "summary box")
-        self.check(w.summary_window, "summary box")
-        self.report()
+        self.check(self.closes(w.summary_window), "summary box")
+        self.finish()
 
 
 class TestDialogs(_Fits):
@@ -180,60 +156,90 @@ class TestDialogs(_Fits):
                                lambda home=None: self._entries(60)), \
                 mock.patch.object(batch_window.library, "rows", lambda folder=None: rows):
             box = batch_window.BatchBox(self.root, lambda *a: None)
-        self._hide(box.win)
+        self.closes(box.win)
         box.said_var.set(LONG)
         self.check(box.win, "batch box")
-        self.report()
+        self.finish()
 
     def test_the_recordings_box(self):
         """Catches the buttons pushed out by 60 recordings, and a long scan report cutting off."""
         with mock.patch.object(catalog_window.catalog, "entries",
                                lambda home=None: self._entries(60)):
-            box = catalog_window.RecordingsBox(self.root, lambda p: None, said=LONG)
-        self._hide(box.win)
-        self.check(box.win, "recordings box")
-        self.report()
+            box = catalog_window.RecordingsBox(self.root, lambda p: None, said=LONG * 3)
+        self.check(self.closes(box.win), "recordings box")
+        self.finish()
 
     def test_the_saved_items_box(self):
         """Catches OK and Cancel pushed out by 60 saved items, and long names cutting off."""
-        rows = [(f"saved item {i} " + "long " * 30, 3, ["x", "y"]) for i in range(60)]
-        with mock.patch.object(library_window.library, "rows", lambda folder=None: rows):
-            box = library_window.SavedItemsBox(self.root, [], lambda names: None)
-        self._hide(box.win)
-        self.check(box.win, "saved items box")
-        with mock.patch.object(library_window.library, "rows", lambda folder=None: []):
-            empty = library_window.SavedItemsBox(self.root, [], lambda names: None)
-        self._hide(empty.win)
-        self.check(empty.win, "saved items box, nothing saved")
-        self.report()
+        for count, name in ((60, "saved items box"), (0, "saved items box, nothing saved")):
+            rows = [(f"saved item {i} " + "long " * 30, 3, ["x", "y"]) for i in range(count)]
+            with mock.patch.object(library_window.library, "rows", lambda folder=None: rows):
+                box = library_window.SavedItemsBox(self.root, [], lambda names: None)
+            self.check(self.closes(box.win), name)
+            box.win.destroy()
+        self.finish()
 
     def test_the_name_box(self):
         """Catches the name buttons growing wider and taller than the screen with 150 items."""
-        box = name_box.NameBox(self.root, [f"item {i} " + "x" * 50 for i in range(150)],
-                               show=False)
-        self.addCleanup(lambda: box.win.winfo_exists() and box.win.destroy())
-        self.check(box.win, "name box")
-        self.report()
+        box = name_box.NameBox(self.root, [f"item {i} " + "x" * 50 for i in range(150)])
+        self.check(self.closes(box.win), "name box")
+        self.finish()
+
+    def test_what_is_added_to_a_scrolling_area_later_can_be_reached(self):
+        """Catches content added after the window was built (the viewer's eye pictures) lying
+        past the end of what the area scrolls to, or wider than the area."""
+        box = self.closes(window_checks.tk.Toplevel(self.root))
+        holder, inner = window_fit.scrolled(box, max_height=120)
+        holder.pack(fill="both", expand=True)
+        for n in range(3):
+            window_checks.ttk.Label(inner, text=f"row {n}").pack(anchor="w")
+        window_fit.fit(box)
+        self.check(box, "scrolling area")
+        for n in range(40):
+            window_checks.ttk.Label(inner, text=f"a wider row, added later, {n}").pack(anchor="w")
+        window_fit.refit(box)
+        self.check(box, "scrolling area with more in it")
+        self.finish()
 
 
-class TestResultWindows(_Fits):
-    def test_the_viewer_with_a_timeline_that_scrolls(self):
+class TestResultWindows(_CloudFiles, _Fits):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        synthetic.write_fixations(cls.folder, SPANS)
+        cls.rec = recording.load(cls.folder)
+
+    def setUp(self):
+        super().setUp()
+        self._clean()
+
+    def test_the_viewer_and_its_boxes(self):
         """Catches the viewer growing 16 pixels taller per item (the rows now scroll past
-        TIMELINE_ROWS_SHOWN), its side column and bars cut off, and an export box with its
-        buttons out of reach."""
+        TIMELINE_ROWS_SHOWN), its side column and bars cut off with every bar on show, and the
+        export and Pupil Cloud boxes with their buttons out of reach."""
+        self._put_areas()
+        self._put_gaze()
         with mock.patch.object(viewer, "TIMELINE_ROWS_SHOWN", 2):
             v = viewer.Viewer(self.root, self.loaded)
-        self._hide(v.win)
         self.addCleanup(lambda: v.win.winfo_exists() and v.close())
-        self.starts_on_the_screen(v.win, viewer.VIEWER_SIZE, "viewer")
+        v.cloud_bar.show_error = lambda text: self.found.append(f"Pupil Cloud: {text}")
         self.assertEqual(int(v.timeline.cget("height")), viewer.ROW_HEIGHT * 2 + 8)
-        v.review_var.set(LONG)
-        v.looking_var.set("Looking at: " + LONG)
         self.check(v.win, "viewer")
-        box = v.export_dialog()
-        self._hide(box)
-        self.check(box, "export box")
-        self.report()
+        v.correction_bar.frame.pack(fill="x", side="top", after=v.cloud_bar.frame)
+        v.adjust_row.pack(fill="x", side="top", after=v._top)
+        v.adjust_var.set(viewer.DRAWING_TEXT)
+        v.review_var.set(LONG)
+        v.cloud_bar.said_var.set(LONG)
+        v.looking_var.set("Looking at: " + window_fit.shorten(LONG, viewer.LOOKING_LONGEST))
+        # The picture is drawn again at every size, which would put the real texts back.
+        with mock.patch.object(v, "show_frame"):
+            self.check(v.win, "viewer, every bar and long texts")
+        for box, name in ((v.export_dialog(), "export box"),
+                          (v.cloud_bar.pair_box(), "Pupil Cloud pair box"),
+                          (v.cloud_bar.compare_box(), "Pupil Cloud compare box")):
+            self.check(self.closes(box), name)
+            box.destroy()
+        self.finish()
 
     def test_the_history_window_with_many_runs(self):
         """Catches the table, chart and views text cut off when short, tables with no
@@ -246,10 +252,8 @@ class TestResultWindows(_Fits):
                         _rows([(f"item {i}", 0.5) for i in range(30)]), 1800, 0.4,
                         WHEN + datetime.timedelta(minutes=minute))
         box = runs_window.RunsWindow(self.root, folder, label="Tracking 1")
-        self._hide(box.win)
-        self.starts_on_the_screen(box.win, runs_window.RUNS_SIZE, "history window")
-        self.check(box.win, "history window")
-        self.report()
+        self.check(self.closes(box.win), "history window")
+        self.finish()
 
 
 if __name__ == "__main__":

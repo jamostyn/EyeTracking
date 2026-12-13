@@ -42,6 +42,8 @@ class NameBox:
         self.result = None           # the name chosen; None: none given
         self.names = options(names)
         self.win = tk.Toplevel(parent)
+        if not show:
+            self.win.withdraw()      # before measuring, which would show it
         self.win.title(TITLE)
         self.win.resizable(False, False)
         self.win.protocol("WM_DELETE_WINDOW", self.cancel)
@@ -80,8 +82,6 @@ class NameBox:
             x, y = self.win.winfo_pointerxy()
             self.win.geometry(f"+{max(x - 40, 0)}+{max(y - 40, 0)}")
             self.entry.focus_set()       # typing a name and Return still works
-        else:
-            self.win.withdraw()
 
     def choose(self, name) -> None:
         """Take `name` as the answer and close."""

@@ -303,7 +303,7 @@ before it), and the row shows which one is being worked on: "Step 2 of
 ### Tracking instances: several goes at one recording
 
 A recording can be tracked more than once, each go kept apart. Under
-the top bar (Objects mode):
+the recording's name (Objects mode):
 
 - **Tracking instance** (a drop-down): the instance being worked on.
   Everything in the window — the item list, the angles, Saved items,
@@ -665,7 +665,8 @@ Top left of the main window and of the results viewer: **Back** and
 **Forward** (Cmd+[ and Cmd+] on a Mac, Alt+Left and Alt+Right on
 Windows). They retrace where you were, like a browser, and change
 nothing: no correction, item or result is touched, and they are not Undo
-and Redo. Each window has its own pair. The open recording's name is on the second line, beside the tracking instance.
+and Redo. Each window has its own pair. The open
+recording's name is on a line of its own, under the top bar.
 
 - Main window: a step is opening a recording, changing the mode, a
   click on the reference strip, the next or previous suggested or

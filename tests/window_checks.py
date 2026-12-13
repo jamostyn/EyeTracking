@@ -10,6 +10,7 @@ happened to which widget, so a window that never rests names the widgets behind 
 import collections
 import platform
 import sys
+import textwrap
 import threading
 import time
 import tkinter as tk
@@ -22,7 +23,8 @@ SETTLE_LIMIT_S = 5          # a window still changing after this long never come
 QUIET_S = 4 * window_fit.REFIT_DELAY_MS / 1000      # no change for this long: the delayed measuring is done
 DONT_WAIT = 2               # Tcl's TCL_DONT_WAIT: handle one waiting event, or return at once
 RESIZE_STEP, RESIZE_STEPS = 37, 3       # an odd step, so that several widths are tried
-LINE_CHARS, LINES_SHOWN = 170, 15       # what one test reports
+LINE_CHARS, LINES_SHOWN = 170, 15       # what one test reports (findings; one can have more lines)
+ASKS_CHARS = 24             # of a control's kind and text, where a row's controls are listed
 
 
 def laptop_limit(_win=None):
@@ -117,6 +119,25 @@ def _text_width(label) -> int:
     return min(longest, wrap) if wrap > 0 else longest
 
 
+def _asks(row) -> str:
+    """What each control packed side by side in a too-narrow row asks for, its side gaps after a
+    "+", as more lines of the finding: the exact numbers for making the row fit."""
+    said = []
+    for kid in row.winfo_children():
+        if kid.winfo_manager() != "pack":
+            continue
+        packed = kid.pack_info()
+        if packed["side"] not in ("left", "right"):
+            continue
+        gaps = packed["padx"]       # one number for each side, or a pair (Tk may give it as text)
+        gaps = [int(g) for g in (gaps if isinstance(gaps, tuple) else str(gaps).split())]
+        gaps = sum(gaps) * (2 if len(gaps) == 1 else 1)
+        said.append(f"{_said(kid)[:ASKS_CHARS]} {kid.winfo_reqwidth()}+{gaps}")
+    if not said:
+        return ""
+    return "\n" + textwrap.fill("asks: " + "; ".join(said), LINE_CHARS)
+
+
 def problems(win) -> list:
     """What is hidden, cut off or overlapping in the window as it is now. What a scrolling area
     holds is measured against its content, not against the part in view: that may be taller."""
@@ -134,7 +155,8 @@ def problems(win) -> list:
             if x < 0 or y < 0 or x + w > parent.winfo_width() or y + h > parent.winfo_height():
                 found.append(f"{_said(kid)} sticks out of its parent")
             if w < need[0] or h < need[1]:
-                found.append(f"{_said(kid)} is {w}x{h} but needs {need[0]}x{need[1]}")
+                found.append(f"{_said(kid)} is {w}x{h} but needs {need[0]}x{need[1]}"
+                             + (_asks(kid) if w < need[0] else ""))
             if kid.winfo_class() == "TLabel":
                 room = w - window_fit.side_padding(kid)
                 if _text_width(kid) > room:
@@ -189,9 +211,11 @@ def check(win, events) -> list:
 
 
 def report(found, events) -> str:
-    """The findings as one message: how many and on what, then one short line each."""
+    """The findings as one message: how many and on what, then one short line each
+    (a row that is too narrow: more lines, what its controls ask for)."""
     lines = [f"{len(found)} findings ({events.about})"]
-    lines += [f if len(f) <= LINE_CHARS else f[:LINE_CHARS - 3] + "..." for f in found[:LINES_SHOWN]]
+    lines += [line if len(line) <= LINE_CHARS else line[:LINE_CHARS - 3] + "..."
+              for f in found[:LINES_SHOWN] for line in f.split("\n")]
     if len(found) > LINES_SHOWN:
         lines.append(f"... and {len(found) - LINES_SHOWN} more")
     return "\n".join(lines)

@@ -126,6 +126,22 @@ def check_priority():
             f"({cpu.describe()})")
 
 
+def check_notices():
+    """The licence notices the model and the libraries ask to travel with
+    the app are in it (notices/ in the app's own files)."""
+    from gaze_items.settings import BUNDLE
+    folder = os.path.join(BUNDLE, "notices")
+    for name in ("THIRD_PARTY_NOTICES.md", "APACHE-2.0.txt"):
+        assert os.path.isfile(os.path.join(folder, name)), f"{name} is missing"
+    if not getattr(sys, "frozen", False):
+        return "the notices are there (the libraries' are collected at build time)"
+    for library in ("opencv-python-headless", "numpy", "pillow"):
+        found = os.path.join(folder, "libraries", library)
+        assert os.path.isdir(found) and os.listdir(found), (
+            f"the licence files of {library} are missing")
+    return "the notices and the libraries' licence files are there"
+
+
 def check_toolkit():
     import tkinter
     from PIL import Image, ImageTk          # noqa: F401  (must import)
@@ -135,6 +151,7 @@ def check_toolkit():
 CHECKS = (("features", check_features), ("follower", check_follower),
           ("markers", check_markers), ("detector", check_detector),
           ("video", check_video), ("priority", check_priority),
+          ("notices", check_notices),
           ("window toolkit", check_toolkit))
 
 

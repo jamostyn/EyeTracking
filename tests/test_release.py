@@ -1,6 +1,6 @@
 """Shipping: the version, where a built app keeps its files, the self-test
 a built app is checked with, and the build and release recipes
-(build/, .github/workflows/build.yml). Nothing here builds an app,
+(build/, .github/workflows/release.yml). Nothing here builds an app,
 touches GitHub, or opens a window."""
 
 import contextlib
@@ -235,7 +235,8 @@ class TestBuildRecipe(unittest.TestCase):
         beside itself, and a recipe that builds from some other entry."""
         spec = _read("build", "gaze_items.spec")
         self.assertIn(detect.MODEL_NAME, spec)
-        self.assertIn('datas=[(MODEL, "models")]', spec)
+        self.assertIn('datas=[(MODEL, "models"), (NOTICES, "notices")]', spec)
+        self.assertIn("collect_notices.py", spec)
         self.assertIn('raise SystemExit("The detector file is missing', spec)
         self.assertIn("console=False", spec)
         self.assertIn('"app_entry.py"', spec)
@@ -265,25 +266,115 @@ class TestBuildRecipe(unittest.TestCase):
                   encoding="utf-8") as f:
             self.assertIn("a file is missing from the app", f.read())
 
-    def test_the_build_checks_before_it_ships(self):
-        """The order of the build on GitHub. Catches the model being
-        fetched after the app is built, the apps being attached to a
-        release before the built app has been checked, a system being
-        dropped, and a hand-started build attaching to no release."""
-        text = _read(".github", "workflows", "build.yml")
+    def test_the_release_checks_before_it_ships(self):
+        """The order of the build on GitHub (package.yml, which a test push and a release both run).
+        Catches the model being fetched after the tests, the licence notices collected after the build,
+        the zip attached before the built app and its checksum were checked, a system being dropped,
+        a release path of its own beside the shared build, the release being published without every
+        build having succeeded, and a second way to release (build.yml, release.sh) coming back."""
+        text = _read(".github", "workflows", "package.yml")
         for system in ("macos-latest", "windows-latest"):
             self.assertIn(f"os: {system}", text)
         # No Intel Mac build (decided 2026-12-11): it would only cost time.
         self.assertNotIn("intel", text.lower().replace("no intel mac", ""))
-        steps = ["download-model", "run: python build/test_times.py",
-                 "PyInstaller --noconfirm build/gaze_items.spec",
-                 "python build/check_app.py", "actions/upload-artifact",
-                 "gh release upload"]
+        steps = ["download-model", "build/test_times.py", "build/collect_notices.py",
+                 "PyInstaller --noconfirm build/gaze_items.spec", "python build/check_app.py",
+                 "hashlib.sha256", "build/check_sha256.py", "gh release upload"]
         places = [text.index(step) for step in steps]
         self.assertEqual(places, sorted(places))
-        self.assertIn("tags: ['v*']", text)
-        self.assertIn("if: env.TAG != ''", text)
-        self.assertIn("${{ matrix.name }}.zip", text)
+        self.assertIn("requirements-build.txt", text)
+        self.assertIn('ZIP="GazeItems-${TAG:-test}-${{ matrix.name }}.zip"', text)
+        self.assertNotRegex(text, r"(?m)^permissions:")    # the caller's apply: read for tests, write for a release
+        release = _read(".github", "workflows", "release.yml")
+        self.assertIn("tags: ['v*']", release)
+        self.assertIn("uses: ./.github/workflows/package.yml", release)
+        self.assertIn("tag: ${{ github.ref_name }}", release)
+        self.assertIn("needs: [draft, package]", release)
+        self.assertNotRegex(release[release.index("  publish:"):], r"(?m)^\s*if:")   # runs only when all succeeded
+        self.assertIn("--draft=false --latest", release)
+        # every file the publish job demands is one the package job makes
+        for name in ("GazeItems-$TAG-mac-apple-silicon.zip", "GazeItems-$TAG-windows.zip"):
+            self.assertIn(f'"{name}"', release)
+            self.assertIn(f'"{name}.sha256"', release)
+        for system in ("mac-apple-silicon", "windows"):
+            self.assertIn(f"name: {system}", text)
+        self.assertFalse(os.path.exists(os.path.join(ROOT, ".github", "workflows", "build.yml")))
+        self.assertFalse(os.path.exists(os.path.join(ROOT, "build", "release.sh")))
+
+    def test_the_versions_the_build_installs_are_pinned(self):
+        """A release is built from pinned versions. Catches a library or the app
+        builder left to whatever is newest on the day."""
+        for name in ("requirements.txt", "requirements-build.txt"):
+            lines = [l.strip() for l in _read(name).splitlines() if l.strip() and not l.startswith("#")]
+            self.assertTrue(lines, name)
+            for line in lines:
+                self.assertRegex(line, r"^[A-Za-z0-9_.-]+==\d+(\.\d+)*$", f"{name}: {line}")
+
+    def test_the_checksum_file_is_checked_against_its_zip(self):
+        """build/check_sha256.py runs before a zip is attached. Catches a checksum that is not
+        `<hash>  <name>`, one of another file, one that is not the zip's, and a missing zip."""
+        check = _load("check_sha256", "build", "check_sha256.py")
+        tmp = tempfile.mkdtemp(prefix="gaze_items_sha_")
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        zip_path = os.path.join(tmp, "A.zip")
+        with open(zip_path, "wb") as f:
+            f.write(b"made-up zip")
+        import hashlib
+        digest = hashlib.sha256(b"made-up zip").hexdigest()
+        sha = zip_path + ".sha256"
+
+        def write(text):
+            with open(sha, "w", encoding="utf-8") as f:
+                f.write(text)
+            return check.problem(sha)
+
+        self.assertIsNone(write(f"{digest}  A.zip\n"))
+        self.assertIn("not '<64", write(f"{digest} A.zip\n"))             # one space
+        self.assertIn("not '<64", write(f"{digest[:-1]}  A.zip\n"))        # short
+        self.assertIn("not the zip it belongs to", write(f"{digest}  B.zip\n"))
+        self.assertIn("not the SHA-256", write(f"{'0' * 64}  A.zip\n"))
+        os.remove(zip_path)
+        self.assertIn("not next to", write(f"{digest}  A.zip\n"))
+
+    def test_the_licence_notices_are_collected_and_carried(self):
+        """The model's and libraries' licences must travel with the app. Catches the notices
+        folder missing its two committed files, a library with no licence file being built anyway,
+        a collection that leaves out files in nested licence folders, and old files left over."""
+        for name in ("THIRD_PARTY_NOTICES.md", "APACHE-2.0.txt"):
+            self.assertTrue(os.path.isfile(os.path.join(ROOT, "notices", name)), name)
+        self.assertIn("Apache License", _read("notices", "APACHE-2.0.txt"))
+        collect = _load("collect_notices", "build", "collect_notices.py")
+        tmp = tempfile.mkdtemp(prefix="gaze_items_notices_")
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        site, into = os.path.join(tmp, "site"), os.path.join(tmp, "libraries")
+        os.makedirs(os.path.join(site, "lib-1.0.dist-info", "licenses", "sub"))
+        for name, text in (("lib-1.0.dist-info/LICENSE.txt", "top"),
+                           ("lib-1.0.dist-info/licenses/sub/part-licence.txt", "nested"),
+                           ("lib-1.0.dist-info/METADATA", "not a licence")):
+            with open(os.path.join(site, name), "w", encoding="utf-8") as f:
+                f.write(text)
+        from importlib.metadata import PackagePath
+
+        class Fake:
+            def __init__(self, names):
+                self.files = [PackagePath(*n.split("/")) for n in names]
+
+            def locate_file(self, entry):
+                return os.path.join(site, *entry.parts)
+
+        everything = ["lib-1.0.dist-info/LICENSE.txt", "lib-1.0.dist-info/licenses/sub/part-licence.txt",
+                      "lib-1.0.dist-info/METADATA", "lib/code.py"]
+        os.makedirs(into)
+        with open(os.path.join(into, "old.txt"), "w") as f:
+            f.write("left from the last build")
+        counts = collect.collect(("lib",), into, lambda name: Fake(everything))
+        self.assertEqual(counts, {"lib": 2})
+        self.assertEqual(sorted(os.listdir(os.path.join(into, "lib"))), ["LICENSE.txt", "licenses"])
+        self.assertTrue(os.path.isfile(os.path.join(into, "lib", "licenses", "sub", "part-licence.txt")))
+        self.assertFalse(os.path.exists(os.path.join(into, "old.txt")))
+        with self.assertRaisesRegex(SystemExit, "No licence file"):
+            collect.collect(("lib",), into, lambda name: Fake(["lib-1.0.dist-info/METADATA"]))
+        self.assertIn("notices", _read(".gitignore"))
 
     def test_a_built_app_that_fails_or_says_nothing_is_not_passed(self):
         """build/check_app.py decides whether a build may ship. Catches a
@@ -329,19 +420,22 @@ class TestBuildRecipe(unittest.TestCase):
              check.subprocess.call) = saved
         self.assertIn("not there", said.getvalue())
 
-    def test_the_test_workflow_runs_the_whole_suite_only_on_the_test_branch(self):
-        """.github/workflows/tests.yml is how window tests get run (they
-        are skipped in the agent sandbox). Catches it running on main or
-        on every branch (builds cost time), a missing model fetch (the
-        detector tests would fail there), a lost system, and the tests
-        being run in a way that skips the timing report."""
+    def test_the_test_workflow_runs_the_whole_build_only_on_the_test_branch(self):
+        """.github/workflows/tests.yml is how window tests get run (they are skipped in the agent
+        sandbox) and how the build is proved before a release. Catches it running on main, a tag or
+        every branch, a run that releases or attaches anything (no tag is passed), and a lost system
+        or model fetch or timing report in the shared build it calls."""
         text = _read(".github", "workflows", "tests.yml")
         self.assertIn("branches: [dev-tests]", text)
         self.assertNotIn("tags:", text)
+        self.assertIn("uses: ./.github/workflows/package.yml", text)
+        self.assertNotIn("tag:", text)
+        self.assertIn("contents: read", text)
+        package = _read(".github", "workflows", "package.yml")
         for system in ("windows-latest", "macos-latest"):
-            self.assertIn(system, text)
-        self.assertLess(text.index("download-model"),
-                        text.index("build/test_times.py"))
+            self.assertIn(system, package)
+        self.assertLess(package.index("download-model"), package.index("build/test_times.py"))
+        self.assertIn("if: inputs.tag == ''", package)   # kept with the run, not released
 
 
 if __name__ == "__main__":

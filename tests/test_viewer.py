@@ -9,6 +9,7 @@ import unittest
 
 import numpy as np
 
+from gaze_items.adjust import same_state
 from gaze_items import eyes, pipeline, results, settings, viewer, window
 from tests import synthetic
 from tests.test_looks_and_pipeline import _Recorded
@@ -179,6 +180,46 @@ class TestViewer(_Tracked):
         v.show_frame(100)
         self.assertEqual(v.looking_var.get(), "Looking at: nothing marked")
         self.assertIn("frame 100", v.time_var.get())
+
+    def test_back_and_forward_only_move_the_picture(self):
+        """Catches Back landing on the look's start instead of the frame
+        the person had slid to, playing or sliding making steps, a new
+        jump keeping Forward, and Back or Forward touching the corrections
+        or Undo and Redo."""
+        v = self._viewer()
+        self.assertEqual(self._nav(v), ("disabled", "disabled"))
+        v.show_frame(50)                           # slid, no step
+        v.step_look(1)
+        landed = v.frame_number
+        self.assertEqual(self._nav(v), ("normal", "disabled"))
+        corrections = (v.adjust.state(), v.history.can_undo(),
+                       v.history.can_redo())
+        self.assertTrue(v.go_back())
+        self.assertEqual(v.frame_number, 50)
+        self.assertEqual(self._nav(v), ("disabled", "normal"))
+        self.assertTrue(v.go_forward())
+        self.assertEqual(v.frame_number, landed)
+        self.assertTrue(same_state(v.adjust.state(), corrections[0]))
+        self.assertEqual((v.history.can_undo(), v.history.can_redo()),
+                         corrections[1:])
+        self.assertFalse(v.go_forward())
+        v.go_back()
+        v.step_check(1)
+        v.go_to_look(0)
+        self.assertEqual(self._nav(v)[1], "disabled")
+
+    def test_the_keys_for_back_and_forward_reach_the_slider_too(self):
+        """Catches Alt+Left being taken by the slider as a frame step."""
+        from gaze_items import nav_buttons
+        v = self._viewer()
+        for key in nav_buttons.keys():
+            self.assertTrue(v.win.bind(key))
+            self.assertTrue(v.slider.bind(key))
+
+    @staticmethod
+    def _nav(v):
+        return (str(v.nav.back_button.cget("state")),
+                str(v.nav.forward_button.cget("state")))
 
     def test_picking_a_look_and_the_look_buttons_move_the_video(self):
         """Catches a click on a look not going to it, and the video's own

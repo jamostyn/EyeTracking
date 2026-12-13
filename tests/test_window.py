@@ -411,6 +411,84 @@ class TestWindow(unittest.TestCase):
                                     float(moved[1]) * scale)))
         w.abandon_outline()
 
+    def test_back_and_forward_only_move_and_change_nothing(self):
+        """Jack: Back and Forward in every window. Catches Back returning
+        to where the jump landed instead of where the person was (a slid
+        frame), a step made by sliding, Forward kept after a new jump,
+        buttons not greyed with nowhere to go or during a run, and Back
+        or Forward touching the items, Undo or Redo."""
+        w = self._with_card_and_an_angle()          # frames 0 and 8
+        w.show_frame(3)                             # slid, no step
+        self.assertEqual(w.go_to_reference(1), 8)
+        self.assertEqual(self._nav(w), ("normal", "disabled"))
+        saved = open(w.items_path(), "rb").read()
+        undo = (w.history.can_undo(), w.history.can_redo())
+        rows = w.marking.rows()
+        self.assertTrue(w.go_back())
+        self.assertEqual(w.frame_number, 3)
+        self.assertEqual(self._nav(w), ("disabled", "normal"))
+        self.assertTrue(w.go_forward())
+        self.assertEqual(w.frame_number, 8)
+        self.assertEqual(open(w.items_path(), "rb").read(), saved)
+        self.assertEqual((w.history.can_undo(), w.history.can_redo()), undo)
+        self.assertEqual(w.marking.rows(), rows)
+        w.go_back()
+        w.strip_clicked(0)                          # a new jump
+        self.assertEqual(self._nav(w)[1], "disabled")
+        w._busy = True
+        w._show_nav()
+        self.assertEqual(self._nav(w), ("disabled", "disabled"))
+        self.assertFalse(w.go_back())
+
+    def test_back_to_another_recording_opens_it_and_skips_one_that_is_gone(self):
+        """Catches Back changing recording without opening it as by hand,
+        starting a run, and stopping at a recording that is no longer
+        there."""
+        desk = synthetic.desk()
+        frames = [synthetic.frame_of(desk, synthetic.view_of(shift=(n * 4, 0)))
+                  for n in range(12)]
+        other = synthetic.write_recording(
+            os.path.join(self.tmp, "rec2"), frames, np.full((80, 2), 400.0))
+        gone = synthetic.write_recording(
+            os.path.join(self.tmp, "rec3"), frames, np.full((80, 2), 400.0))
+        w = window.Window(self.root)
+        w.open_recording(self.folder)
+        w.show_frame(5)
+        w.open_recording(gone)
+        w.open_recording(other)
+        w._start = lambda *a, **k: self.fail("Back must not start a run")
+        shutil.rmtree(gone)
+        self.assertTrue(w.go_back())
+        self.assertTrue(os.path.samefile(w.rec.path, self.folder))   # past the gone one
+        self.assertEqual(w.frame_number, 5)
+        self.assertTrue(w.go_forward())
+        self.assertTrue(os.path.samefile(w.rec.path, other))
+        self.assertEqual(self._nav(w), ("normal", "disabled"))
+
+    def test_back_returns_to_the_mode_and_keys_are_not_undos(self):
+        """Catches a mode change not being a step, and Back or Forward
+        sharing a key with Undo or Redo."""
+        from gaze_items import nav_buttons
+        w = window.Window(self.root)
+        w.open_recording(self.folder)
+        w.mode.set(settings.MODE_SCREEN)
+        w._mode_changed()
+        self.assertTrue(w.go_back())
+        self.assertEqual(w.mode.get(), settings.MODE_OBJECTS)
+        self.assertTrue(w.go_forward())
+        self.assertEqual(w.mode.get(), settings.MODE_SCREEN)
+        for key in nav_buttons.keys():
+            self.assertTrue(w.root.bind(key))
+        undo_keys = ("<Command-z>", "<Control-z>", "<Command-Shift-z>",
+                     "<Command-Z>", "<Control-Shift-z>", "<Control-Z>",
+                     "<Control-y>")
+        self.assertFalse(set(nav_buttons.keys()) & set(undo_keys))
+
+    @staticmethod
+    def _nav(w):
+        return (str(w.nav.back_button.cget("state")),
+                str(w.nav.forward_button.cget("state")))
+
     def test_it_reopens_where_it_was_closed(self):
         """Jack: "make it remember where the file [was] last time it was
         closed". Catches the next launch opening empty, on the wrong

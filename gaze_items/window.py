@@ -164,7 +164,8 @@ HELP_SCREEN = (
 # The size the window opens at, or the screen's if that is smaller.
 MAIN_SIZE = (1200, 660)
 SUMMARY_SIZE = (860, 460)   # the summary box opens at this size, or the screen's if smaller
-SAVED_LONGEST = 160       # the saved-items line is cut here, so it stays a few lines
+SAVED_LONGEST = 90        # the saved-items line is cut here, so it stays a few lines
+NAME_LONGEST = 40         # a recording's folder name is cut here in the top bar
 # Added to Track's status when no item is listed: the run then has none.
 NO_ITEMS_NOTE = " (no items listed: gaze only)"
 
@@ -341,7 +342,10 @@ class Window:
         self.speed_log_var = tk.BooleanVar(value=False)
         ttk.Checkbutton(row, text="Speed log",
                         variable=self.speed_log_var).pack(
-                            side="right", padx=(16, 0))
+                            side="right", padx=(10, 0))
+        # Left of the line: this recording's tracking instance. Right of
+        # it: how the next job runs.
+        ttk.Separator(row, orient="vertical").pack(side="right", fill="y")
         self._speed_log = None           # the file of the job running
 
         # The status line has the lowest row to itself: a long text wraps
@@ -428,7 +432,7 @@ class Window:
         ttk.Label(side, text="Items marked").pack(anchor="w")
         holder = ttk.Frame(side)
         holder.pack(fill="both", expand=True)
-        self.listbox = tk.Listbox(holder, width=30, height=4)
+        self.listbox = tk.Listbox(holder, width=30, height=3)
         window_fit.add_bars(holder, self.listbox)
         # The buttons sit in groups, a thin line between them, each group
         # for what it acts on; they stay in view whatever the window's height.
@@ -439,20 +443,26 @@ class Window:
 
         def put(row, column, widget):
             widget.grid(row=row, column=column, sticky="ew",
-                        padx=(0, 2) if column == 0 else (2, 0), pady=2)
+                        padx=(0, 2) if column == 0 else (2, 0), pady=1)
             return widget
 
         def line(row):
             ttk.Separator(buttons).grid(row=row, column=0, columnspan=2,
-                                        sticky="ew", pady=4)
+                                        sticky="ew", pady=3)
 
-        # The whole list of items marked.
-        self.find_button = put(0, 0, ttk.Button(
-            buttons, text="Find items", command=self.find_items))
-        self.undo_button = put(1, 0, ttk.Button(
-            buttons, text="Undo", command=self.undo, state="disabled"))
-        self.redo_button = put(1, 1, ttk.Button(
-            buttons, text="Redo", command=self.redo, state="disabled"))
+        # The whole list of items marked: one row of three (a row saved is
+        # what lets the panel fit a 720 high screen).
+        whole = ttk.Frame(buttons)
+        whole.grid(row=0, column=0, columnspan=2, sticky="ew", pady=1)
+        self.find_button = ttk.Button(whole, text="Find items",
+                                      command=self.find_items)
+        self.undo_button = ttk.Button(whole, text="Undo", width=6,
+                                      command=self.undo, state="disabled")
+        self.redo_button = ttk.Button(whole, text="Redo", width=6,
+                                      command=self.redo, state="disabled")
+        for button, gap in ((self.find_button, 0), (self.undo_button, 4),
+                            (self.redo_button, 4)):
+            button.pack(side="left", fill="x", expand=True, padx=(gap, 0))
         line(2)
         # The frame on show.
         self.angle_button = put(3, 0, ttk.Button(
@@ -481,7 +491,7 @@ class Window:
         self._help_box(side, HELP_OBJECTS).pack(fill="both", expand=True,
                                                 pady=(4, 0))
         self.listbox.bind("<<ListboxSelect>>", self._item_picked)
-        picture = ttk.Frame(body)
+        picture = self.picture = ttk.Frame(body)
         picture.pack(side="left", fill="both", expand=True)
         self.how_var = tk.StringVar(value="")
         how = ttk.Label(picture, textvariable=self.how_var,
@@ -512,7 +522,7 @@ class Window:
     def _help_box(parent, text):
         """The help text, in a small box that scrolls (it is long)."""
         holder = ttk.Frame(parent)
-        box = tk.Text(holder, width=30, height=3, wrap="word",
+        box = tk.Text(holder, width=30, height=2, wrap="word",
                       relief="flat", background="#f4f4f4",
                       foreground="#555")
         box.insert("1.0", text)
@@ -682,8 +692,10 @@ class Window:
             self.runs_window.win.destroy()       # it shows the one left
         self.instance = instances.current(rec.path)
         self.recording_var.set(
-            f"{os.path.basename(os.path.normpath(rec.path))}   "
-            f"{len(rec.frame_times)} frames, {rec.frame_times[-1]:.0f} s")
+            window_fit.shorten(os.path.basename(os.path.normpath(rec.path)),
+                               NAME_LONGEST)
+            + f"   {len(rec.frame_times)} frames, "
+            f"{rec.frame_times[-1]:.0f} s")
         self.slider.configure(to=max(len(rec.frame_times) - 1, 0))
         settings.save({"last_recording": rec.path, "last_frame": 0})
         self._load_instance()
@@ -702,7 +714,9 @@ class Window:
                          if self.screen_mode()
                          else (self.objects_side, self.screen_side))
         hidden.pack_forget()
-        shown.pack(side="right", fill="y", padx=(8, 0))
+        # Before the picture, as when built: the panel keeps its room and
+        # the picture takes what is left.
+        shown.pack(side="right", fill="y", padx=(8, 0), before=self.picture)
         tracked = False
         if self.rec is not None:
             if self.screen_mode():

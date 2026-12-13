@@ -50,7 +50,8 @@ class RecordingsBox:
         said_label = ttk.Label(self.win, textvariable=self.said_var,
                                padding=(12, 10), justify="left")
         said_label.pack(fill="x", anchor="w")
-        window_fit.wrap_label(said_label, variable=self.said_var)
+        # A scan can name many recordings and say why some were left.
+        window_fit.wrap_label(said_label, variable=self.said_var, longest=900)
         frame = ttk.Frame(self.win, padding=(12, 0))
         frame.pack(fill="both", expand=True)
         columns = (("when", "Recorded", 170), ("wearer", "Wearer", 110),

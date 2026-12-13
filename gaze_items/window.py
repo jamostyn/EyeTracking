@@ -167,7 +167,7 @@ HELP_SCREEN = (
 MAIN_SIZE = (1200, 660)
 SUMMARY_SIZE = (860, 460)   # the summary box opens at this size, or the screen's if smaller
 SAVED_LONGEST = 90        # the saved-items line is cut here, so it stays a few lines
-NAME_LONGEST = 40         # a recording's folder name is cut here in the top bar
+NAME_LONGEST = 40         # a recording's folder name is cut here under the top bar
 # Added to Track's status when no item is listed: the run then has none.
 NO_ITEMS_NOTE = " (no items listed: gaze only)"
 
@@ -281,8 +281,7 @@ class Window:
         top.pack(fill="x", side="top")
         # Left: Back and Forward, a line, what is done with recordings (one,
         # the list, the inbox, several at once), a line, then the fixation
-        # screen (not about any recording). Right: the mode. The open
-        # recording's name is in the next row, with its tracking instance.
+        # screen (not about any recording). Right: the mode.
         self.nav = NavButtons(top, self.go_back, self.go_forward)
         ttk.Button(top, text="Open recording…",
                    command=self.choose_recording).pack(side="left")
@@ -304,12 +303,21 @@ class Window:
                                                              padx=4)
         ttk.Label(top, text="Mode:").pack(side="right")
 
+        # The open recording's name has a line to itself, above its tracking
+        # instance: on a small laptop neither row of controls has room for it.
+        self.recording_var = tk.StringVar(value="No recording open.")
+        named = ttk.Label(self.root, textvariable=self.recording_var,
+                          foreground="#555", padding=(10, 0, 10, 4),
+                          justify="left")
+        named.pack(fill="x", side="top")
+        window_fit.wrap_label(named, minimum=200, variable=self.recording_var)
+
         row = ttk.Frame(self.root, padding=(10, 0))
         row.pack(fill="x", side="top")
         ttk.Label(row, text="Tracking instance:").pack(side="left")
         self.instance_var = tk.StringVar(value="")
         self.instance_box = ttk.Combobox(
-            row, textvariable=self.instance_var, state="disabled", width=18)
+            row, textvariable=self.instance_var, state="disabled", width=24)
         self.instance_box.pack(side="left", padx=(6, 0))
         self.instance_box.bind(
             "<<ComboboxSelected>>",
@@ -349,13 +357,6 @@ class Window:
         # it: how the next job runs.
         ttk.Separator(row, orient="vertical").pack(side="right", fill="y")
         self._speed_log = None           # the file of the job running
-        # The open recording's name: packed last, so it takes only the room
-        # left and wraps (it would otherwise push the controls out).
-        self.recording_var = tk.StringVar(value="No recording open.")
-        named = ttk.Label(row, textvariable=self.recording_var,
-                          foreground="#555", justify="left")
-        named.pack(side="left", padx=10, fill="x", expand=True)
-        window_fit.wrap_label(named, minimum=160, variable=self.recording_var)
 
         # The status line has the lowest row to itself: a long text wraps
         # to the window's width instead of pushing the buttons out.

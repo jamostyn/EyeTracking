@@ -57,6 +57,28 @@ class TestWithoutAWindow(unittest.TestCase):
         label.resized(types.SimpleNamespace(width=500))
         self.assertEqual(label.options["wraplength"], 500 - 22)
 
+    def test_a_row_that_is_too_narrow_says_what_each_control_asks_for(self):
+        """Catches a failed run naming only the row's total (R73: two rounds of
+        guessing which control to move), or the numbers cut off in the report."""
+        def widget(kind, text, width, kids=(), **packed):
+            return types.SimpleNamespace(
+                cget=lambda _option: text, winfo_class=lambda: kind,
+                winfo_manager=lambda: "pack", pack_info=lambda: packed,
+                winfo_children=lambda: kids, winfo_reqwidth=lambda: width,
+                winfo_reqheight=lambda: 20, winfo_height=lambda: 20,
+                winfo_width=lambda: min(width, 1240), winfo_ismapped=lambda: True,
+                winfo_x=lambda: 0, winfo_y=lambda: 0)
+
+        kids = [widget("TButton", f"Button {n}", 110 + n, side="left", padx=gaps)
+                for n, gaps in enumerate([0, 10, (6, 0), "16 4"] * 3)]
+        row = widget("TFrame", "a row", 1300, kids, side="top", padx=0)
+        with mock.patch.object(window_checks, "_text_width", lambda _label: 0):
+            found = window_checks.problems(widget("Tk", "", 1240, [row]))
+        said = window_checks.report(found, types.SimpleNamespace(about="Tk"))
+        self.assertIn("is 1240x20 but needs 1300x20", said)
+        for asked in ("110+0", "111+20", "112+6", "113+20", "121+20"):
+            self.assertIn(asked, said)
+
     def test_every_window_gets_its_size_from_window_fit(self):
         """Catches a new window or box that is never measured (it can be made so
         small that its buttons vanish), and a typed-in smallest size or wrap width."""

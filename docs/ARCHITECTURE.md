@@ -49,4 +49,4 @@ Question it answers: which item was the person looking at, when.
 ## Not mapped yet (part 2)
 Layers 3-5 apart from the above: screen mode, gaze correction (`fixation*`, `calibrate`), batch and
 saved items, instances and the history of runs, Pupil Cloud comparison, export, all windows, the
-launchers, and the release flow (`build/release.sh` is retired; a new one is part 2).
+launchers, and the release flow (`tools/release.py` and `.github/workflows/release.yml`).

@@ -15,3 +15,4 @@ Inbox/
 data_folder.local.txt
 private-words.local.txt
 .venv-build/
+notices/libraries/

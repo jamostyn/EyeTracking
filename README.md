@@ -1599,7 +1599,8 @@ Not checked:
   for this, after 0.1.0; nobody has seen it on a screen. The Mac apps
   have not been downloaded and opened, and what the Mac and Windows
   warnings say on first opening is still unrecorded.
-- **One version has been shipped** (0.1.0, 8 Dec 2026): the release
+- **One version has been shipped** (0.1.0, 8 Dec 2026; its release page went
+  when the repository was recreated, 11 Dec): the release
   script ran and the three zips were attached, each built app passing
   its self-test on GitHub's machine. None has been downloaded and
   opened yet.

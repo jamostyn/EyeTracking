@@ -1,10 +1,24 @@
 # Changes
 
-What changed in each shipped version, newest first. the release
+What changed in each shipped version, newest first. The release
 flow (RELEASING.md) uses a version's section as the notes of its release on GitHub.
 
-## Unreleased
+## 0.2.0 — 2026-12-13
 
+Since 0.1.0 the app has been made kinder to a computer you are also using, to small screens, and
+to moving around. Nothing you saved with 0.1.0 (items, runs, settings) needs changing: open it
+in this version as it is.
+
+- **A run goes easy on the computer.** Every run now works at low priority, so other programs
+  are served first. A box at the top right, "While tracking, use", lets a run take all the
+  cores (quickest), half of them or one; the results are the same, only the time differs.
+- **Search every 2nd or 3rd frame.** A new "Search" choice makes a run look for the items in
+  only some of the frames, which is faster; the frames between use the last outlines found. For
+  many small items close together search every frame; the run's summary says what was chosen.
+- **Speed log.** Tick "Speed log" before a run to keep a small text file of what the run did
+  with the computer, to send to whoever looks after the app if a run is slow.
+- **One data folder.** Everything the app makes (recordings, saved items, runs, settings, logs)
+  can live in one folder you choose, by the setting described in the README.
 - **Back and Forward.** The main window and the results viewer each have Back and Forward
   buttons at the top left (Cmd+[ and Cmd+] on a Mac, Alt+Left and Alt+Right on Windows) that
   retrace where you were: the recording, the mode, the frame and the selected item, or in the
@@ -20,6 +34,8 @@ flow (RELEASING.md) uses a version's section as the notes of its release on GitH
   Save to library; the side panel's buttons sit in groups for the list, the frame on show and
   the selected item. Find items, Undo and Redo share one row; in the viewer, "Undo this
   frame's corrections" is set apart from the buttons for the whole run.
+- **Licence notices.** The app now carries, in its `notices` folder, the licences of the
+  detector model and of the libraries it is built from.
 
 ## 0.1.0 — 2026-12-08
 

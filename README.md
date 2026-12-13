@@ -665,7 +665,7 @@ Top left of the main window and of the results viewer: **Back** and
 **Forward** (Cmd+[ and Cmd+] on a Mac, Alt+Left and Alt+Right on
 Windows). They retrace where you were, like a browser, and change
 nothing: no correction, item or result is touched, and they are not Undo
-and Redo. Each window has its own pair.
+and Redo. Each window has its own pair. The open recording's name is on the second line, beside the tracking instance.
 
 - Main window: a step is opening a recording, changing the mode, a
   click on the reference strip, the next or previous suggested or

@@ -17,17 +17,19 @@ from gaze_items import (calibrate, correction_bar, export, fixation,
                         fixation_seen, fixation_window, items, pipeline,
                         recording, results, screen, screen_pipeline,
                         settings, viewer, window)
-from tests import screen_scene, synthetic
+from tests import screen_scene, slow, synthetic
 from tests.test_editing import _life_size
 
 SCREEN = (screen_scene.WIDTH, screen_scene.HEIGHT)
 WRONG = np.float32([25.0, -18.0])      # how far off the made-up gaze is
 
 
-def _run(seed=3, name="run-a", **timing):
+def _run(seed=3, name="run-a", dots=None, **timing):
+    """A run; `dots` keeps only its first few dots (a shorter film)."""
     timing = {"dot_seconds": 1.5, "lead_seconds": 0.5, **timing}
-    return fixation.new_run(*SCREEN, rng=np.random.default_rng(seed),
-                            name=name, **timing)
+    run = fixation.new_run(*SCREEN, rng=np.random.default_rng(seed),
+                           name=name, **timing)
+    return run if dots is None else run._replace(dots=run.dots[:dots])
 
 
 def _table(path):
@@ -292,13 +294,15 @@ class TestTheFit(unittest.TestCase):
 
 class TestFromAVideo(unittest.TestCase):
     """A made-up recording of a fixation run, the gaze 25 pixels right
-    and 18 up of where the eye was."""
+    and 18 up of where the eye was. Five dots (8 s): the fewest that
+    leave a fit judged on dots it was not fitted to, and half the
+    video of a full run's ten, which took 25 s to look through."""
 
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix="gaze_items_fix_")
         cls.runs = os.path.join(cls.tmp, "runs")
-        cls.fix = _run(3, "run-a")
+        cls.fix = _run(3, "run-a", dots=5)
         fixation.save(cls.fix, cls.runs)
         fixation.save(_run(4, "run-b"), cls.runs)       # not in the video
         cls.film = _Film(cls.fix)
@@ -334,7 +338,7 @@ class TestFromAVideo(unittest.TestCase):
         for w in self.watched:
             if w.dot is not None:
                 seen.setdefault(w.dot, []).append(w.frame)
-        self.assertEqual(sorted(seen), list(range(10)))
+        self.assertEqual(sorted(seen), list(range(len(self.fix.dots))))
         for dot, frames in seen.items():
             onset = (self.fix.lead_seconds
                      + dot * self.fix.dot_seconds) * synthetic.FPS
@@ -355,7 +359,7 @@ class TestFromAVideo(unittest.TestCase):
         beside where it is, which a big sharp dot forgives."""
         rng = np.random.default_rng(0)
         layout, finder = fixation.layout(self.fix), screen.MarkerFinder()
-        for dot in [None, *range(10)]:
+        for dot in [None, *range(len(self.fix.dots))]:
             transform = screen_scene.to_frame(
                 shift=(rng.uniform(-40, 40), rng.uniform(-30, 30)),
                 angle_deg=rng.uniform(-20, 20), scale=0.18)
@@ -374,7 +378,7 @@ class TestFromAVideo(unittest.TestCase):
         the dot's place not following the head."""
         samples = calibrate.dot_samples(self.rec, self.fix, self.watched,
                                         self.lens)
-        self.assertEqual(sorted(samples), list(range(10)))
+        self.assertEqual(sorted(samples), list(range(len(self.fix.dots))))
         for dot, (gaze, target) in samples.items():
             self.assertGreater(len(gaze), 100)
             self.assertLess(len(gaze), 150)             # 0.7 s of 1.5
@@ -414,7 +418,7 @@ class TestFromAVideo(unittest.TestCase):
         shows no fixation screen being given one."""
         fitted = calibrate.for_recording(self.rec, self.runs)
         self.assertEqual((fitted.kind, fitted.run, fitted.dots),
-                         (calibrate.SHIFT, "run-a", 10))
+                         (calibrate.SHIFT, "run-a", 5))
         self.assertAlmostEqual(fitted.matrix[0][2], -WRONG[0], delta=1.5)
         self.assertAlmostEqual(fitted.matrix[1][2], -WRONG[1], delta=1.5)
         self.assertAlmostEqual(fitted.before, np.hypot(*WRONG), delta=2)
@@ -450,6 +454,7 @@ class TestFromAVideo(unittest.TestCase):
         self.assertIsNone(plain.raw_gaze_xy)
 
 
+@slow
 class TestSeenInTheVideo(TestFromAVideo):
     """What is kept of the fixation screen in the video, and the viewer
     showing it. The same made-up recording (made once: this class adds
@@ -498,7 +503,7 @@ class TestSeenInTheVideo(TestFromAVideo):
         viewer)."""
         seen = fixation_seen.seen_in(self.fix, self.watched, self.lens)
         self.assertEqual(sorted(seen), [w.frame for w in self.watched])
-        for n in (5, 40, 200, 430):                  # 5: before any dot
+        for n in (5, 40, 200, 230):                  # 5: before any dot
             dot = fixation.dot_at(self.fix, n / synthetic.FPS)
             np.testing.assert_allclose(seen[n].corners, self._corners(n),
                                        atol=3)
@@ -707,8 +712,8 @@ class TestSeenInTheVideo(TestFromAVideo):
         self.assertEqual([c for c, colour in rings
                           if colour == correction_bar.SCREEN_BGR], [])
         self.assertEqual(bar.seen_var.get(), "Fixation screen in view")
-        del bar.seen[300]                            # not found in this one
-        rings, outlines = self._drawn(v, 300)
+        del bar.seen[150]                            # not found in this one
+        rings, outlines = self._drawn(v, 150)
         self.assertEqual(outlines, [])
         self.assertEqual([c for c, colour in rings
                           if colour == correction_bar.SCREEN_BGR], [])
@@ -821,6 +826,7 @@ class TestInTheResults(unittest.TestCase):
         self.assertEqual([[r.name for r in saved] for saved in asked],
                          [["run-c"]])
 
+    @slow
     def test_a_screen_runs_positions_use_the_corrected_gaze(self):
         """Catches screen mode placing the glasses' own gaze on the
         screen (40 px out, 100 screen pixels here) while saying it was

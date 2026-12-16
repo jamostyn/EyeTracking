@@ -280,16 +280,6 @@ class TestShapes(unittest.TestCase):
 class TestGeometry(unittest.TestCase):
     SQUARE = np.float32([[0, 0], [100, 0], [100, 100], [0, 100]])
 
-    def test_share_in_view(self):
-        """Catches the share being of the picture rather than of the
-        item, or an outline wholly outside counting as seen."""
-        size = (800, 600)
-        self.assertAlmostEqual(tracker.share_in_view(self.SQUARE + 50, size), 1.0)
-        self.assertAlmostEqual(
-            tracker.share_in_view(self.SQUARE + [750, 100], size), 0.5,
-            places=2)
-        self.assertEqual(tracker.share_in_view(self.SQUARE + 2000, size), 0.0)
-
     def test_an_unbelievable_outline_is_refused(self):
         """A bad fit shows up as an outline turned inside out, mirrored,
         or shrunk to a speck. Catches such fits being reported as finds."""

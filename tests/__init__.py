@@ -67,3 +67,9 @@ if IN_SANDBOX:
 
     # Every way to start Tk (tkinter.Tk, tkinter.Tcl) goes through this one call.
     _tkinter.create = _no_window_here
+
+# A test or class whose set-up or run takes over 2 s is marked @slow: it runs
+# in the full suite and on GitHub, and is skipped when GAZE_SKIP_SLOW is set (the affected tier:
+# `python3 tools/affected_tests.py` prints the command with it). A marked class skips its set-up too.
+slow = unittest.skipIf(bool(os.environ.get("GAZE_SKIP_SLOW")),
+                       "slow: skipped in affected runs")

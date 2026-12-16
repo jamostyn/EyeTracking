@@ -13,7 +13,7 @@ import numpy as np
 
 from gaze_items import items, pipeline, runs, runs_window, window
 from gaze_items.absent import Span
-from tests import synthetic
+from tests import slow, synthetic
 from tests.test_editing import _Windowed
 from tests.test_looks_and_pipeline import _Recorded
 
@@ -153,10 +153,33 @@ class TestTheHistory(unittest.TestCase):
             self.assertIn("\"when\": 1", f.read())
 
 
+@slow
 class TestRunsAreRecorded(_Recorded):
+    """Track, end to end, on the smallest recording that shows it: the
+    first second (30 frames) of the made-up one, with the card and the
+    blank square marked, gaze on the card throughout."""
+
+    @staticmethod
+    def build_small(tmp) -> list:
+        desk = synthetic.desk()
+        transforms = [synthetic.view_of(shift=(n * 1.5, 0))
+                      for n in range(30)]
+        frames = [synthetic.frame_of(desk, t) for t in transforms]
+        gaze = [synthetic.true_quad(
+            "card", transforms[min(int(i / 200 * synthetic.FPS), 29)]
+        ).mean(axis=0) for i in range(200)]
+        synthetic.write_recording(
+            os.path.join(tmp, "rec"), frames, gaze,
+            recording_id=synthetic.RECORDING_ID)
+        items.save(os.path.join(tmp, "items.json"), [
+            items.View("card", 0, synthetic.true_quad("card", transforms[0])),
+            items.View("blank", 0,
+                       synthetic.true_quad("blank", transforms[0]))])
+        return transforms
+
     @classmethod
     def setUpClass(cls):
-        super().setUpClass()
+        cls._take(*synthetic.copy_of("small", cls.build_small))
         cls.work = os.path.join(cls.tmp, "work")
         os.makedirs(cls.work)
         cls.own_items = os.path.join(cls.work, "items.json")
@@ -164,14 +187,11 @@ class TestRunsAreRecorded(_Recorded):
         cls.first = pipeline.run(cls.folder, cls.own_items,
                                  work_folder=cls.work)
         cls.after_one = runs.load(cls.work)
-        pipeline.run(cls.folder, cls.own_items, work_folder=cls.work)
-        cls.after_same = runs.load(cls.work)
         views = items.load(cls.own_items)
-        views.append(items.View("card", 100, synthetic.true_quad(
-            "card", cls.transforms[100])))
+        views.append(items.View("card", 20, synthetic.true_quad(
+            "card", cls.transforms[20])))
         items.save(cls.own_items, views)
-        cls.third = pipeline.run(cls.folder, cls.own_items,
-                                 work_folder=cls.work)
+        pipeline.run(cls.folder, cls.own_items, work_folder=cls.work)
         cls.after_more = runs.load(cls.work)
 
     def test_a_track_adds_its_views_and_results_to_the_history(self):
@@ -180,7 +200,7 @@ class TestRunsAreRecorded(_Recorded):
         history), or with numbers that are not the run's own."""
         run, = self.after_one
         self.assertEqual([(n, f) for n, f, _p in runs.angles(run)],
-                         [("blank", 0), ("card", 0), ("note", 75)])
+                         [("blank", 0), ("card", 0)])
         rows = {name: (share, seconds, count) for
                 name, share, seconds, count, _first, _how in
                 pipeline.item_rows(self.first.names, self.first.locations,
@@ -190,20 +210,21 @@ class TestRunsAreRecorded(_Recorded):
             self.assertAlmostEqual(result["found"], share, places=3)
             self.assertAlmostEqual(result["seconds"], seconds, places=2)
             self.assertEqual(result["looks"], count)
-        self.assertEqual(run["frames"], 120)
+        self.assertEqual(run["frames"], 30)
         self.assertAlmostEqual(run["gaze_on_item"],
                                pipeline.gaze_on_item(self.first.labels),
                                places=3)
         self.assertGreater(run["gaze_on_item"], 0.5)
         self.assertFalse(os.path.exists(runs.path_in(self.folder)))
 
-    def test_the_same_views_again_do_not_add_a_run_and_new_ones_do(self):
-        """Catches the history growing with every Track, and a run with
-        an angle more not showing as a new run with that angle."""
-        self.assertEqual(len(self.after_same), 1)
+    def test_a_track_with_an_angle_more_is_a_new_run_with_that_angle(self):
+        """Catches a run with an angle more not showing as a new run
+        with that angle. (The same views again are one entry: the
+        history's own test.)"""
+        self.assertEqual(len(self.after_one), 1)
         self.assertEqual(len(self.after_more), 2)
         self.assertEqual(runs.table(self.after_more)[1][3],
-                         "+1 (frame 100)")
+                         "+1 (frame 20)")
 
 
 class TestInTheWindow(_Windowed):

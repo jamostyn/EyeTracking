@@ -8,13 +8,17 @@ name: Package
 # the zip and its .sha256 are attached to the draft release that release.yml's "draft" job made (only
 # that job creates a release: drafts do not lock a tag, so two jobs each creating one made two). Without
 # a tag they are kept for 7 days as the run's files and no release is touched. Any failing step stops
-# that platform. Nothing is signed (that costs money). No Intel Mac build.
+# that platform. Nothing is signed (that costs money). No Intel Mac build. With skip_tests (a release
+# whose exact files dev-tests already passed) the Tk check and the test suite are left out: it builds only.
 on:
   workflow_call:
     inputs:
       tag:
         type: string
         default: ''          # '' = no release: nothing is attached to one
+      skip_tests:
+        type: boolean
+        default: false       # true (release.yml, when dev-tests already passed these exact files): build only
 
 # No "permissions:" here on purpose: the caller's apply (tests.yml read-only, release.yml write).
 
@@ -52,8 +56,10 @@ jobs:
       # The window tests skip themselves when Tk cannot start. Here that would hide a real gap,
       # so fail loudly first instead.
       - name: Check Tk works
+        if: ${{ !inputs.skip_tests }}
         run: python -c "import tkinter; root = tkinter.Tk(); root.withdraw(); print('Tk', tkinter.TkVersion); root.destroy()"
       - name: Tests (the whole suite)
+        if: ${{ !inputs.skip_tests }}
         shell: bash
         # The same tests as "python -m unittest discover -s tests -t .", then where the time went on
         # this system. -u: unbuffered, so a test that hangs is named by the last line of the log

@@ -2,6 +2,7 @@
 it has, and the launcher that cuts the app loose from its Terminal window
 (gaze_items/launch.py). Nothing here starts the app or touches Terminal."""
 
+import contextlib
 import io
 import os
 import shutil
@@ -218,14 +219,21 @@ class TestLaunch(unittest.TestCase):
             self.assertEqual(cli.main(["--detach", "--close-terminal",
                                        "/dev/ttys007"]), 0)
             self.assertEqual(cli.main([]), 0)
-            # The dev launcher's start keeps its dev features on.
-            self.assertEqual(cli.main(["--dev", "--detach"]), 0)
-            self.assertEqual(cli.main(["--dev"]), 0)
+            # The dev launcher's start keeps its dev features on (a copy
+            # without them, like the released one, refuses --dev).
+            has_dev = cli.dev_features() is not None
+            if has_dev:
+                self.assertEqual(cli.main(["--dev", "--detach"]), 0)
+                self.assertEqual(cli.main(["--dev"]), 0)
+            else:
+                with contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(cli.main(["--dev"]), 1)
         finally:
             launch.detach, window.main = saved
-        self.assertEqual(calls, [("detach", "/dev/ttys007", False),
-                                 ("window", 0), ("detach", None, True),
-                                 ("window", 1)])
+        want = [("detach", "/dev/ttys007", False), ("window", 0)]
+        if has_dev:
+            want += [("detach", None, True), ("window", 1)]
+        self.assertEqual(calls, want)
 
     def test_the_launcher_file_asks_for_exactly_that(self):
         """The double-click file and the code must agree on the options.

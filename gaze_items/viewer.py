@@ -381,8 +381,8 @@ class Viewer:
                 background="#101014", highlightthickness=1,
                 highlightbackground="#4a4a58")
             self.inset.pack(pady=(2, 8))
-        body = self.results.body          # body mode (dev): parts, joints
-        word = body.WORD if body is not None else "Item"
+        parts = self.results.body         # body mode (dev): parts, joints
+        word = parts.WORD if parts is not None else "Item"
         ttk.Label(side, text="Looks (click one to go to it)").pack(anchor="w")
         self.looks_tree = self._tree(side, (
             ("item", word, 150), ("start", "Start", 60),
@@ -394,8 +394,8 @@ class Viewer:
             ("looked", "Looked at", 70), ("looks", "Looks", 46),
             ("first", "First look", 70), ("now", "Now", 62)), height=6)
         self.joints_tree = None
-        if body is not None:
-            self._build_joints(side, body)
+        if parts is not None:
+            self._build_joints(side, parts)
         self.canvas = tk.Canvas(body, background="#17171c", width=240,
                                 height=140, highlightthickness=0)
         self.canvas.pack(side="left", fill="both", expand=True)

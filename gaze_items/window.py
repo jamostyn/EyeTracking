@@ -173,9 +173,16 @@ NO_ITEMS_NOTE = " (no items listed: gaze only)"
 
 
 class Window:
-    def __init__(self, root, restore=True):
+    def __init__(self, root, restore=True, modes=()):
+        """`modes`: more modes beside Objects and Screen with markers
+        (dev features, e.g. dev_only/body_mode.py): each has `value`,
+        `label`, `build_side(parent, window)`, `results_dir(path)`,
+        `exists(path)`, `load(path, folder)`, `start(window)` and
+        `shown(window)`."""
         self.root = root
-        root.title(f"Gaze Items {__version__}")
+        root.title(f"Gaze Items {__version__}"
+                   + (" (dev)" if modes else ""))
+        self.modes = {}                  # value -> one of `modes`
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.rec = None
         self.mode = tk.StringVar(value=settings.MODE_OBJECTS)
@@ -217,6 +224,8 @@ class Window:
         self._step_run = False           # it tracks one step only
         self.clock = time.monotonic      # stood in for by the tests
         self._build()
+        for mode in modes:
+            self._add_mode(mode)
         window_fit.fit(root, MAIN_SIZE)
         if restore:
             self._restore()
@@ -296,11 +305,13 @@ class Window:
                                                    padx=10)
         ttk.Button(top, text="Fixation screen",
                    command=self.fixation_screen).pack(side="left")
+        self._mode_buttons = {}
         for label, value in (("Screen with markers", settings.MODE_SCREEN),
                              ("Objects", settings.MODE_OBJECTS)):
-            ttk.Radiobutton(top, text=label, value=value, variable=self.mode,
-                            command=self._mode_changed).pack(side="right",
-                                                             padx=4)
+            self._mode_buttons[value] = ttk.Radiobutton(
+                top, text=label, value=value, variable=self.mode,
+                command=self._mode_changed)
+            self._mode_buttons[value].pack(side="right", padx=4)
         ttk.Label(top, text="Mode:").pack(side="right")
 
         # The open recording's name has a line to itself, above its tracking
@@ -436,8 +447,11 @@ class Window:
                    command=self.choose_layout).pack(fill="x", pady=4)
         self._help_box(self.screen_side, HELP_SCREEN).pack(
             fill="both", expand=True)
+        self._body = body                # where a mode's side panel goes
         side = ttk.Frame(body)
         self.objects_side = side
+        self.sides = {settings.MODE_SCREEN: self.screen_side,
+                      settings.MODE_OBJECTS: side}
         side.pack(side="right", fill="y", padx=(8, 0))
         ttk.Label(side, text="Items marked").pack(anchor="w")
         holder = ttk.Frame(side)
@@ -589,7 +603,7 @@ class Window:
         """The list of instances, the one being worked on, and whether
         they can be changed now (not while busy, not in screen mode)."""
         ready = (self.rec is not None and not self._busy
-                 and not self.screen_mode())
+                 and self.objects_mode())
         self.instance_box.configure(
             values=instances.names(self.rec.path) if self.rec is not None
             else [], state="readonly" if ready else "disabled")
@@ -629,7 +643,7 @@ class Window:
     def use_instance(self, name) -> bool:
         """Work on another tracking instance of the recording that is
         open. False, and nothing changed, if that cannot be done now."""
-        if (self.rec is None or self._busy or self.screen_mode()
+        if (self.rec is None or self._busy or not self.objects_mode()
                 or name not in instances.names(self.rec.path)):
             self._show_instances()               # the box back as it was
             return False
@@ -650,7 +664,7 @@ class Window:
 
     def new_instance(self):
         """Ask for a name and start a new, empty tracking instance."""
-        if self.rec is None or self._busy or self.screen_mode():
+        if self.rec is None or self._busy or not self.objects_mode():
             return None
         name = self.ask_instance_name(instances.next_name(self.rec.path))
         if name is None:
@@ -661,7 +675,7 @@ class Window:
         """Make a new, empty tracking instance called `name` and work on
         it; the others stay as they are. Its name, or None (with the
         reason shown) if it could not be made."""
-        if self.rec is None or self._busy or self.screen_mode():
+        if self.rec is None or self._busy or not self.objects_mode():
             return None
         try:
             made = instances.create(self.rec.path, name)
@@ -719,21 +733,49 @@ class Window:
     def screen_mode(self) -> bool:
         return self.mode.get() == settings.MODE_SCREEN
 
+    def objects_mode(self) -> bool:
+        return self.mode.get() == settings.MODE_OBJECTS
+
+    def extra_mode(self):
+        """The added mode (a dev feature) chosen, or None."""
+        return self.modes.get(self.mode.get())
+
+    def _add_mode(self, mode) -> None:
+        """A mode more: its choice after the others in the Mode row, its
+        side panel, and a remembered choice of it kept."""
+        settings.add_mode(mode.value)
+        self.modes[mode.value] = mode
+        self.sides[mode.value] = mode.build_side(self._body, self)
+        button = ttk.Radiobutton(
+            self._mode_buttons[settings.MODE_OBJECTS].master,
+            text=mode.label, value=mode.value, variable=self.mode,
+            command=self._mode_changed)
+        # Packed from the right: before Objects is to the right of it.
+        button.pack(side="right", padx=4,
+                    before=self._mode_buttons[settings.MODE_OBJECTS])
+        self._mode_buttons[mode.value] = button
+
     def _mode_changed(self):
         """Show the side panel of the mode chosen, and offer the results
         that mode has for the recording that is open."""
         self.draft.clear()
         self._note_frame()           # where it was, for Back
-        shown, hidden = ((self.screen_side, self.objects_side)
-                         if self.screen_mode()
-                         else (self.objects_side, self.screen_side))
-        hidden.pack_forget()
+        shown = self.sides.get(self.mode.get(), self.objects_side)
+        for side in self.sides.values():
+            if side is not shown:
+                side.pack_forget()
         # Before the picture, as when built: the panel keeps its room and
         # the picture takes what is left.
         shown.pack(side="right", fill="y", padx=(8, 0), before=self.picture)
         tracked = False
+        extra = self.extra_mode()
+        if extra is not None:
+            extra.shown(self)
         if self.rec is not None:
-            if self.screen_mode():
+            if extra is not None:
+                self.results_dir = extra.results_dir(self.rec.path)
+                tracked = extra.exists(self.rec.path)
+            elif self.screen_mode():
                 tracked = screen_pipeline.exists(self.rec.path)
                 self.results_dir = os.path.join(
                     self.rec.path, screen_pipeline.OUTPUT_NAME)
@@ -816,7 +858,7 @@ class Window:
         self.canvas.delete("all")
         self.canvas.create_image(0, 0, anchor="nw", image=self._photo)
         for i, view in enumerate(self.marking.views):
-            if view.frame != self.frame_number or self.screen_mode():
+            if view.frame != self.frame_number or not self.objects_mode():
                 continue
             colour = (ANGLE_COLOUR if self.marking.is_angle(i)
                       else BOX_COLOUR)
@@ -847,7 +889,7 @@ class Window:
         """What the line above the picture should say now: how to
         outline an item, or, with a shape under way, what comes next.
         Nothing when nothing can be marked (no recording, screen mode)."""
-        if self.rec is None or self.screen_mode():
+        if self.rec is None or not self.objects_mode():
             return ""
         count = len(self.draft.points)
         if not count:
@@ -861,7 +903,7 @@ class Window:
 
     def _press(self, event):
         # Nothing is marked by hand in screen mode.
-        if self.rec is None or self._busy or self.screen_mode():
+        if self.rec is None or self._busy or not self.objects_mode():
             return
         if self.grab_at((event.x, event.y)):
             return
@@ -923,7 +965,7 @@ class Window:
         where a corner would be added, a red ring round the corner that
         would be removed. Returns ("add" or "remove", place) or None."""
         self.canvas.delete("hint")
-        if (self.rec is None or self._busy or self.screen_mode()
+        if (self.rec is None or self._busy or not self.objects_mode()
                 or self.draft.points):
             return None
         found = self.marking.node_hint(
@@ -942,7 +984,7 @@ class Window:
         out it takes back the last dot. Otherwise: on an outline's corner
         it removes that corner; on an outline's edge it adds a corner
         there. True if an outline changed."""
-        if self.rec is None or self._busy or self.screen_mode():
+        if self.rec is None or self._busy or not self.objects_mode():
             return False
         if self.draft.points:
             self.undo_dot()
@@ -1166,7 +1208,7 @@ class Window:
         (motion.py); and a white line for the frame on show."""
         strip = self.strip
         strip.delete("all")
-        if self.rec is None or self.screen_mode():
+        if self.rec is None or not self.objects_mode():
             self.references_var.set("")
             return
         width, total = strip.winfo_width(), len(self.rec.frame_times)
@@ -1192,7 +1234,7 @@ class Window:
     def strip_clicked(self, x) -> None:
         """Go to the reference frame whose tick was clicked; a click
         between ticks goes to that place in the video."""
-        if self.rec is None or self.screen_mode():
+        if self.rec is None or not self.objects_mode():
             return
         target = self.marking.strip_target(
             x, len(self.rec.frame_times), self.strip.winfo_width(),
@@ -1205,7 +1247,8 @@ class Window:
     def suggested_frames(self) -> list:
         """The frames suggested for a new angle that no view answers
         yet (motion.py); none in screen mode or without movement data."""
-        if self.rec is None or self.suggested is None or self.screen_mode():
+        if (self.rec is None or self.suggested is None
+                or not self.objects_mode()):
             return []
         return self.suggested.open([v.frame for v in self.marking.views])
 
@@ -1224,7 +1267,7 @@ class Window:
     def go_to_reference(self, delta):
         """Go to the next or previous reference frame; stays put at the
         ends. Returns the frame gone to, or None."""
-        if self.rec is None or self.screen_mode():
+        if self.rec is None or not self.objects_mode():
             return None
         target = self.marking.step_reference(self.frame_number, delta)
         if target is not None:
@@ -1241,7 +1284,7 @@ class Window:
     def _place(self):
         if self.rec is None:
             return None
-        chosen = None if self.screen_mode() else self.selected_view()
+        chosen = self.selected_view() if self.objects_mode() else None
         item = (None if chosen is None else
                 (self.marking.views[chosen].name,
                  self.marking.views[chosen].frame))
@@ -1512,7 +1555,7 @@ class Window:
     def _only(self):
         """The frames Track follows: one step's (first, one past the
         last), or None for the whole video (always, in screen mode)."""
-        return None if self.screen_mode() else self.steps_bar.only()
+        return self.steps_bar.only() if self.objects_mode() else None
 
     def _name_track(self):
         self.track_button.configure(
@@ -1531,6 +1574,9 @@ class Window:
         if self.rec is None or self._busy:
             return
         self._step_run = False
+        if self.extra_mode() is not None:
+            self.extra_mode().start(self)
+            return
         if self.screen_mode():
             if not os.path.exists(screen_pipeline.layout_path(self.rec.path)):
                 messagebox.showinfo(
@@ -1710,7 +1756,10 @@ class Window:
         if self.viewer is not None and self.viewer.win.winfo_exists():
             self.viewer.close()
         try:
-            loaded = (screen_pipeline.load(self.rec.path, self.results_dir)
+            loaded = (self.extra_mode().load(self.rec.path, self.results_dir)
+                      if self.extra_mode() is not None
+                      else screen_pipeline.load(self.rec.path,
+                                                self.results_dir)
                       if self.screen_mode()
                       else results.load(self.rec.path, self.results_dir))
         except (results.ResultsError, recording.RecordingError) as e:
@@ -1720,9 +1769,11 @@ class Window:
         only = self._only()
         self.viewer = viewer.Viewer(
             self.root, loaded,
-            items_path=None if self.screen_mode() else self.items_path(),
+            items_path=self.items_path() if self.objects_mode() else None,
             on_adjusted=self.reload_items, on_retrack=self.track,
-            label="" if self.screen_mode() else self.instance
+            label=(self.instance if self.objects_mode()
+                   else self.extra_mode().label if self.extra_mode()
+                   else "")
             + ("" if only is None else f", {self.steps_bar.text()}"),
             start_frame=0 if only is None else only[0])
         return self.viewer
@@ -1743,7 +1794,7 @@ class Window:
     def show_history(self):
         """Open the History box on the runs made here; says so if there
         are none yet, or why they cannot be shown."""
-        if self.rec is None or self.screen_mode():
+        if self.rec is None or not self.objects_mode():
             return None
         try:
             if not runs.load(self.work_folder()):
@@ -1772,8 +1823,9 @@ def open_folder(folder) -> None:
         os.startfile(folder)                           # noqa: windows only
 
 
-def main() -> int:
+def main(modes=()) -> int:
+    """Open the window; `modes`: dev modes beside the two (Window)."""
     root = tk.Tk()
-    Window(root)
+    Window(root, modes=modes)
     root.mainloop()
     return 0

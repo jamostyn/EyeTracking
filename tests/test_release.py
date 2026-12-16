@@ -476,5 +476,31 @@ class TestBuildRecipe(unittest.TestCase):
         self.assertIn("if: inputs.tag == ''", package)   # kept with the run, not released
 
 
+class TestReleasedMode(unittest.TestCase):
+    def test_a_copy_without_dev_features_runs_and_refuses_dev(self):
+        """A released copy is the app with gaze_items/dev_only left out.
+        Catches released code that needs a dev file (it would not start),
+        and --dev doing anything there but saying it has none."""
+        tmp = tempfile.mkdtemp(prefix="gaze-released-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        shutil.copytree(os.path.dirname(gaze_items.__file__),
+                        os.path.join(tmp, "gaze_items"),
+                        ignore=shutil.ignore_patterns("dev_only",
+                                                      "__pycache__"))
+
+        def run(*args):
+            return subprocess.run(
+                [sys.executable, "-B", "-m", "gaze_items", *args], cwd=tmp,
+                capture_output=True, text=True, timeout=60)
+        done = run("--version")
+        self.assertEqual((done.returncode, done.stdout.strip()),
+                         (0, gaze_items.__version__), done.stderr)
+        for args in (("--dev",), ("--dev", "download-body-models"),
+                     ("body", "x")):
+            done = run(*args)
+            self.assertEqual(done.returncode, 1, args)
+            self.assertIn("no dev features", done.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

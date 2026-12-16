@@ -210,15 +210,22 @@ class TestLaunch(unittest.TestCase):
         from gaze_items import __main__ as cli, window
         calls = []
         saved = (launch.detach, window.main)
-        launch.detach = lambda tty=None: calls.append(("detach", tty)) or 0
-        window.main = lambda: calls.append(("window",)) or 0
+        launch.detach = lambda tty=None, dev=False: calls.append(
+            ("detach", tty, dev)) or 0
+        window.main = lambda modes=(): calls.append(
+            ("window", len(modes))) or 0
         try:
             self.assertEqual(cli.main(["--detach", "--close-terminal",
                                        "/dev/ttys007"]), 0)
             self.assertEqual(cli.main([]), 0)
+            # The dev launcher's start keeps its dev features on.
+            self.assertEqual(cli.main(["--dev", "--detach"]), 0)
+            self.assertEqual(cli.main(["--dev"]), 0)
         finally:
             launch.detach, window.main = saved
-        self.assertEqual(calls, [("detach", "/dev/ttys007"), ("window",)])
+        self.assertEqual(calls, [("detach", "/dev/ttys007", False),
+                                 ("window", 0), ("detach", None, True),
+                                 ("window", 1)])
 
     def test_the_launcher_file_asks_for_exactly_that(self):
         """The double-click file and the code must agree on the options.

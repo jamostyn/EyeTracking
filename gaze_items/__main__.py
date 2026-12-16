@@ -44,6 +44,15 @@ Command line:
                                              (what a built app is checked
                                              with before it is shipped)
   python -m gaze_items --version
+  python -m gaze_items --dev [--detach]      open the window with the dev
+                                             features too (Body mode);
+                                             only in a copy that has them
+                                             (gaze_items/dev_only)
+  python -m gaze_items --dev download-body-models
+                                             fetch Body mode's two model
+                                             files (once; dev)
+  python -m gaze_items --dev body RECORDING  Body mode from the command
+                                             line (dev)
   python -m gaze_items frame RECORDING N out.jpg
                                              save frame N with a pixel
                                              grid, for marking items by hand
@@ -90,12 +99,28 @@ def _frame(args) -> int:
     return 0
 
 
+DEV_COMMANDS = ("download-body-models", "body")
+NO_DEV = ("This copy of Gaze Items has no dev features (a released copy "
+          "leaves them out).")
+
+
+def dev_features():
+    """The dev features (gaze_items/dev_only), or None in a copy without
+    them. Dev mode is asked for on the command line only (--dev)."""
+    try:
+        from gaze_items import dev_only
+    except ImportError:
+        return None
+    return dev_only
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m gaze_items", description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--version", action="store_true")
     parser.add_argument("--detach", action="store_true")
+    parser.add_argument("--dev", action="store_true")
     parser.add_argument("--close-terminal", metavar="TTY")
     sub = parser.add_subparsers(dest="command")
     track = sub.add_parser("track")
@@ -116,6 +141,9 @@ def main(argv=None) -> int:
         heavy.add_argument("--cores", choices=cpu.LEVELS, default=cpu.ALL)
         heavy.add_argument("--speed-log", metavar="FILE")
     sub.add_parser("download-model")
+    sub.add_parser("download-body-models")
+    on_body = sub.add_parser("body")
+    on_body.add_argument("recording")
     out = sub.add_parser("export")
     out.add_argument("recording")
     out.add_argument("form", choices=[f[0] for f in export.FORMATS])
@@ -132,6 +160,14 @@ def main(argv=None) -> int:
         from gaze_items import __version__
         print(__version__)
         return 0
+    dev = None
+    if args.dev or args.command in DEV_COMMANDS:
+        dev = dev_features()
+        if dev is None:
+            print(NO_DEV, file=sys.stderr)
+            return 1
+        if args.command in DEV_COMMANDS:
+            return dev.command(args)
     if args.command == "self-test":
         from gaze_items import selftest
         return selftest.main(args.report)
@@ -184,9 +220,9 @@ def main(argv=None) -> int:
         return 1
     if args.detach:
         from gaze_items import launch
-        return launch.detach(args.close_terminal)
+        return launch.detach(args.close_terminal, dev=dev is not None)
     from gaze_items import window
-    return window.main()
+    return window.main(modes=() if dev is None else dev.modes())
 
 
 if __name__ == "__main__":

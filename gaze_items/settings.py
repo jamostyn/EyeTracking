@@ -92,11 +92,20 @@ FILES = files_home()
 PATH = os.path.join(DATA, "settings.json")
 
 MODE_OBJECTS, MODE_SCREEN = "objects", "screen"
+# The modes a remembered "mode" may be; anything else opens in Objects. Dev
+# features add theirs at start-up (add_mode), so a released copy opens a
+# dev mode's setting in Objects.
+MODES = [MODE_OBJECTS, MODE_SCREEN]
 # "cores": how much of the computer a job may take (cpu.LEVELS; cpu.py
 # reads anything else as all of it). "every": which frames a run searches
 # (pipeline.SEARCH_CHOICES; the window reads anything else as every one).
 DEFAULTS = {"last_recording": None, "last_frame": 0, "mode": MODE_OBJECTS,
             "cores": "all", "every": 1}
+
+
+def add_mode(mode) -> None:
+    if mode not in MODES:
+        MODES.append(mode)
 
 
 def load(path=None) -> dict:
@@ -108,7 +117,7 @@ def load(path=None) -> dict:
             values.update({k: stored[k] for k in DEFAULTS if k in stored})
     except (OSError, ValueError):
         pass
-    if values["mode"] not in (MODE_OBJECTS, MODE_SCREEN):
+    if values["mode"] not in MODES:
         values["mode"] = MODE_OBJECTS
     return values
 

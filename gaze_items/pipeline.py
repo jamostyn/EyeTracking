@@ -61,6 +61,8 @@ METHOD_COLOURS = {tracker.METHOD_DIRECT: (60, 220, 60),      # BGR
                   tracker.METHOD_FLOW: (255, 0, 255),
                   tracker.METHOD_DRAWN: (201, 207, 78)}    # the angles' teal
 LOOKED_COLOUR = (0, 255, 255)
+# An outline found some other way than the tracker's (body parts, in dev).
+OTHER_COLOUR = (190, 190, 190)
 SHEET_TILES = 12
 # The annotated video is written no wider than this: at the camera's full
 # 1600 x 1200 a two-minute video came to 195 MB.
@@ -179,7 +181,8 @@ def draw(frame, locations, gaze_point=None, looked=None):
         if location is None:
             continue
         is_looked = name == looked
-        colour = LOOKED_COLOUR if is_looked else METHOD_COLOURS[location.method]
+        colour = (LOOKED_COLOUR if is_looked else
+                  METHOD_COLOURS.get(location.method, OTHER_COLOUR))
         quad = np.int32(np.round(location.outline))
         cv2.polylines(frame, [quad], True, colour, 6 if is_looked else 2)
         corner = quad[np.argmin(quad.sum(axis=1))]
@@ -364,6 +367,56 @@ def search_note(every, frame_seconds) -> str:
             "For those, search every frame.")
 
 
+def write_tables(rec, out_dir, locations, margin_px=looks.MARGIN_PX):
+    """Match the gaze to what was found in each frame (`locations`: per
+    frame {name: Location or None}) and write item_positions.csv,
+    gaze_items.csv, blinks.csv and looks.csv into `out_dir`. Returns
+    (labels, methods, frames, looks, blinks). Shared by every mode whose
+    "items" are outlines per frame (objects; body, in dev)."""
+    labels, methods, frames = looks.assign(rec, locations, margin_px)
+    look_list = looks.looks(rec.gaze_times, labels, methods)
+    blink_list = blinks.read(rec)
+    in_blink = blinks.sample_cells(blink_list, rec)
+
+    _write_csv(
+        os.path.join(out_dir, "item_positions.csv"),
+        [recording.ID_COLUMN, recording.STAMP_COLUMN, "frame", "time_s",
+         "item", "found", "method", "matches", "in_view", "likeness",
+         "outline"],
+        ([rec.recording_id, rec.frame_stamp(n), n,
+          f"{rec.frame_times[n]:.4f}", name, int(loc is not None),
+          loc.method if loc else "", loc.inliers if loc else "",
+          f"{loc.in_view:.2f}" if loc else "",
+          f"{loc.likeness:.2f}" if loc else "",
+          outline_text(loc.outline) if loc else ""]
+         for n, frame_locations in enumerate(locations)
+         for name, loc in frame_locations.items()))
+    _write_csv(
+        os.path.join(out_dir, "gaze_items.csv"),
+        [recording.ID_COLUMN, recording.STAMP_COLUMN, "time_s", "frame",
+         "gaze_x", "gaze_y", "worn", "item", *blinks.columns(blink_list),
+         *calibrate.raw_columns(rec)],
+        ([rec.recording_id, rec.sample_ns(i), f"{t:.4f}", int(frame),
+          f"{x:.1f}", f"{y:.1f}", int(label != looks.NO_GAZE),
+          "" if label == looks.NO_GAZE else label, *in_blink[i],
+          *calibrate.raw_cells(rec, i)]
+         for i, (t, frame, (x, y), label) in enumerate(zip(
+             rec.gaze_times, frames, rec.gaze_xy, labels))))
+    blinks.write(out_dir, rec, blink_list)
+    _write_csv(
+        os.path.join(out_dir, "looks.csv"),
+        [recording.ID_COLUMN, recording.START_COLUMN, recording.END_COLUMN,
+         "item", "start_s", "end_s", "duration_s", "samples", "found_by"],
+        # A look starts and ends on a sample, so these are those samples'
+        # own timestamps.
+        ([rec.recording_id, rec.ns_at(l.start), rec.ns_at(l.end), l.item,
+          f"{l.start:.3f}", f"{l.end:.3f}", f"{l.end - l.start:.3f}",
+          l.samples,
+          max(l.methods, key=l.methods.get) if l.methods else ""]
+         for l in look_list))
+    return labels, methods, frames, look_list, blink_list
+
+
 NO_ITEMS = ("No items: none was marked and no saved item was chosen, so "
             "this run has the gaze, the blinks and the gaze correction "
             "only. To know what was looked at, mark items (or press Find "
@@ -421,47 +474,8 @@ def run(recording_path, items_path=None, out_dir=None, video=False, every=1,
     if only is not None:
         locations = keep_earlier(out_dir, names, locations, only,
                                  video_size(rec.video_path))
-    labels, methods, frames = looks.assign(rec, locations, margin_px)
-    look_list = looks.looks(rec.gaze_times, labels, methods)
-    blink_list = blinks.read(rec)
-    in_blink = blinks.sample_cells(blink_list, rec)
-
-    _write_csv(
-        os.path.join(out_dir, "item_positions.csv"),
-        [recording.ID_COLUMN, recording.STAMP_COLUMN, "frame", "time_s",
-         "item", "found", "method", "matches", "in_view", "likeness",
-         "outline"],
-        ([rec.recording_id, rec.frame_stamp(n), n,
-          f"{rec.frame_times[n]:.4f}", name, int(loc is not None),
-          loc.method if loc else "", loc.inliers if loc else "",
-          f"{loc.in_view:.2f}" if loc else "",
-          f"{loc.likeness:.2f}" if loc else "",
-          outline_text(loc.outline) if loc else ""]
-         for n, frame_locations in enumerate(locations)
-         for name, loc in frame_locations.items()))
-    _write_csv(
-        os.path.join(out_dir, "gaze_items.csv"),
-        [recording.ID_COLUMN, recording.STAMP_COLUMN, "time_s", "frame",
-         "gaze_x", "gaze_y", "worn", "item", *blinks.columns(blink_list),
-         *calibrate.raw_columns(rec)],
-        ([rec.recording_id, rec.sample_ns(i), f"{t:.4f}", int(frame),
-          f"{x:.1f}", f"{y:.1f}", int(label != looks.NO_GAZE),
-          "" if label == looks.NO_GAZE else label, *in_blink[i],
-          *calibrate.raw_cells(rec, i)]
-         for i, (t, frame, (x, y), label) in enumerate(zip(
-             rec.gaze_times, frames, rec.gaze_xy, labels))))
-    blinks.write(out_dir, rec, blink_list)
-    _write_csv(
-        os.path.join(out_dir, "looks.csv"),
-        [recording.ID_COLUMN, recording.START_COLUMN, recording.END_COLUMN,
-         "item", "start_s", "end_s", "duration_s", "samples", "found_by"],
-        # A look starts and ends on a sample, so these are those samples'
-        # own timestamps.
-        ([rec.recording_id, rec.ns_at(l.start), rec.ns_at(l.end), l.item,
-          f"{l.start:.3f}", f"{l.end:.3f}", f"{l.end - l.start:.3f}",
-          l.samples,
-          max(l.methods, key=l.methods.get) if l.methods else ""]
-         for l in look_list))
+    labels, methods, frames, look_list, blink_list = write_tables(
+        rec, out_dir, locations, margin_px)
     summary = summary_text(rec, names, locations, labels, look_list)
     if not names:
         summary += ("\n" + NO_ITEMS + "\n")
@@ -522,11 +536,16 @@ def sheet_frames(n_frames, only=None) -> list:
             for k in range(SHEET_TILES)]
 
 
-def _write_sheet(rec, locations, points, looked, path, only=None):
+def _write_sheet(rec, locations, points, looked, path, only=None,
+                 extra=None):
+    """`extra(picture, frame number)`, if given, draws more on each tile
+    first (a body run's skeleton)."""
     wanted = sheet_frames(len(locations), only)
     pictures = read_frames(rec.video_path, wanted)
     tiles = []
     for n in wanted:
+        if extra is not None:
+            extra(pictures[n], n)
         frame = draw(pictures[n], locations[n], points[n], looked[n])
         cv2.putText(frame, f"frame {n}   {rec.frame_times[n]:.1f} s",
                     (16, 44), cv2.FONT_HERSHEY_SIMPLEX, 1.2,

@@ -48,12 +48,14 @@ end tell'''
 
 
 def detach(tty=None, popen=subprocess.Popen, sleep=time.sleep,
-           out=sys.stdout) -> int:
-    """Start the app on its own; then, if it is still alive after a
-    moment and `tty` names the launching Terminal window, have that
-    window closed. Returns 0, or 1 if the app died at once."""
+           out=sys.stdout, dev=False) -> int:
+    """Start the app on its own (with its dev features if `dev`); then,
+    if it is still alive after a moment and `tty` names the launching
+    Terminal window, have that window closed. Returns 0, or 1 if the app
+    died at once."""
     with open(LOG_PATH, "w", encoding="utf-8") as log:
-        app = popen([sys.executable, "-m", "gaze_items"], cwd=PROJECT,
+        app = popen([sys.executable, "-m", "gaze_items"]
+                    + (["--dev"] if dev else []), cwd=PROJECT,
                     stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                     start_new_session=True)
     waited = 0.0

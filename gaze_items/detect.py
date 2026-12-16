@@ -61,20 +61,26 @@ class DetectError(RuntimeError):
     pass
 
 
-def download_model(path=MODEL_PATH) -> str:
-    """Fetch the detector (about 36 MB) and check it is the file expected."""
+def download_model(path=MODEL_PATH, url=MODEL_URL,
+                   sha256=MODEL_SHA256) -> str:
+    """Fetch a model file (the detector by default, about 36 MB) and check
+    it is the file expected. `sha256` None: a file whose checksum is not
+    known yet is kept, and the caller says so (file_sha256 gives it)."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".part"
-    urllib.request.urlretrieve(MODEL_URL, tmp)
-    with open(tmp, "rb") as f:
-        digest = hashlib.sha256(f.read()).hexdigest()
-    if digest != MODEL_SHA256:
+    urllib.request.urlretrieve(url, tmp)
+    if sha256 is not None and file_sha256(tmp) != sha256:
         os.remove(tmp)
         raise DetectError(
-            "The downloaded detector is not the file expected (its "
-            "checksum differs), so it was not kept.")
+            f"The downloaded {os.path.basename(path)} is not the file "
+            "expected (its checksum differs), so it was not kept.")
     os.replace(tmp, path)
     return path
+
+
+def file_sha256(path) -> str:
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
 
 
 def _grid():

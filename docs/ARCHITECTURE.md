@@ -15,6 +15,13 @@ rest is listed by name only and is part 2 of the onboarding.
 5. **Windows (tkinter)**: `window` (main), `viewer`, `*_window`, `*_bar`, `name_box`, `drawing`,
    `fixation_window`, `window_fit` (smallest sizes, wrapping, scrolling: every window uses it); `launch` (start the app cut loose from Terminal); `__main__` (command line);
    `selftest` (headless check a built app must pass).
+6. **Dev features** (`gaze_items/dev_only/`, never in a released copy; `--dev` on the command line; whether the
+   folder is there is `__main__.dev_features`): Body mode: `body_model` (the one place MediaPipe is used),
+   `body_parts` (landmarks -> part outlines, skeleton), `body_pipeline` (a run: writes Objects-form files via
+   `pipeline.write_tables` plus `body_landmarks.csv`; `load` adds `.body` to Results), `body_mode` (its side panel and
+   Track/View; the main window takes extra modes through `Window(modes=...)`). Released code knows only generic seams:
+   `Window(modes)`, `settings.add_mode`, `Results.body` (drawn and tabled by the viewer when set),
+   `pipeline.write_tables`, `pipeline._write_sheet(extra=)`. Tests: `tests/dev_only/` (also never shipped).
 The tests mirror this: `tests/test_<module>.py`; `tests/window_checks.py` looks over shown windows (GitHub only);
 `build/failed_tests.py` turns a failed run's log into GitHub notes; `tests/synthetic.py` and `screen_scene.py` make the
 made-up recordings every pipeline test uses.

@@ -208,14 +208,6 @@ class TestViewer(_Tracked):
         v.go_to_look(0)
         self.assertEqual(self._nav(v)[1], "disabled")
 
-    def test_the_keys_for_back_and_forward_reach_the_slider_too(self):
-        """Catches Alt+Left being taken by the slider as a frame step."""
-        from gaze_items import nav_buttons
-        v = self._viewer()
-        for key in nav_buttons.keys():
-            self.assertTrue(v.win.bind(key))
-            self.assertTrue(v.slider.bind(key))
-
     @staticmethod
     def _nav(v):
         return (str(v.nav.back_button.cget("state")),

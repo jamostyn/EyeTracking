@@ -135,7 +135,7 @@ def check_notices():
         assert os.path.isfile(os.path.join(folder, name)), f"{name} is missing"
     if not getattr(sys, "frozen", False):
         return "the notices are there (the libraries' are collected at build time)"
-    for library in ("opencv-python-headless", "numpy", "pillow"):
+    for library in ("opencv-python-headless", "numpy", "pillow", "python", "tcl-tk"):
         found = os.path.join(folder, "libraries", library)
         assert os.path.isdir(found) and os.listdir(found), (
             f"the licence files of {library} are missing")

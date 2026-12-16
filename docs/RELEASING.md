@@ -46,16 +46,19 @@ a test push has not already done:
 
 - `tests.yml`: every push to `dev-tests` (`tools/push_tests.py`). Runs the package workflow with no tag:
   nothing is released, the zips and their `.sha256` files are kept with the run for 7 days.
-- `release.yml`: only a version tag (the only way to release), three jobs. **draft** makes a draft GitHub
+- `release.yml`: only a version tag (the only way to release), four jobs. **draft** makes a draft GitHub
   release for the tag with the changelog's text for that version (or reuses the one that exists). **package**
-  is the package workflow with the tag: it attaches the zips to the draft. **publish** runs only if the draft
+  is the package workflow with the tag: it attaches the zips to the draft; it skips the Tk check and the test suite
+  when **tested** (a small job before it) found a successful `dev-tests` run on a commit with exactly the same files
+  (same tree hash), so run `tools/push_tests.py` after the last commit of the release and wait for it to pass.
+  **publish** runs only if the draft
   job and both builds succeeded; it checks that the release holds both zips and both `.sha256` files, then
   publishes it as the latest release. If anything failed, the release stays a draft; fix it, raise the
   version and release again.
 
 The package workflow, once on an Apple-chip Mac and once on Windows: with a tag, checks it equals the
 program's version; installs the pinned libraries (`requirements.txt`) and app builder (`requirements-build.txt`);
-fetches the detector's model file; checks Tk starts; runs the **whole** test suite (window tests included;
+fetches the detector's model file; checks Tk starts; runs the **whole** test suite (skipped in a release whose files dev-tests passed; window tests included;
 `build/test_times.py` lists the slowest); collects the libraries' licence files (`build/collect_notices.py`);
 builds the app (`build/gaze_items.spec`, with PyInstaller); **runs the built app's own self-test**
 (`build/check_app.py`); zips it as `GazeItems-<tag>-mac-apple-silicon.zip` or `GazeItems-<tag>-windows.zip`

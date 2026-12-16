@@ -16,12 +16,18 @@ import unittest
 
 import gaze_items
 from gaze_items import detect, selftest, settings
+from tests import slow
 
 ROOT = settings.PROJECT
 
 
 def _read(*parts):
     with open(os.path.join(ROOT, *parts), encoding="utf-8") as f:
+        return f.read()
+
+
+def _read_file(path):
+    with open(path, encoding="utf-8") as f:
         return f.read()
 
 
@@ -135,6 +141,7 @@ class TestWhereFilesLive(unittest.TestCase):
 
 
 class TestSelfTest(unittest.TestCase):
+    @slow
     def test_from_the_source_every_check_passes(self):
         """The same checks a built app must pass. Catches a check that
         cannot pass even here (it would block every release), and the
@@ -292,6 +299,11 @@ class TestBuildRecipe(unittest.TestCase):
         self.assertIn("needs: [draft, package]", release)
         self.assertNotRegex(release[release.index("  publish:"):], r"(?m)^\s*if:")   # runs only when all succeeded
         self.assertIn("--draft=false --latest", release)
+        # a release builds only when dev-tests passed these exact files: the two files agree on the input
+        self.assertIn("skip_tests:\n        type: boolean", text)
+        self.assertEqual(text.count("if: ${{ !inputs.skip_tests }}"), 2)   # the Tk check and the suite
+        self.assertIn("skip_tests: ${{ needs.tested.outputs.skip == 'true' }}", release)
+        self.assertIn("workflows/tests.yml/runs?branch=dev-tests&status=success", release)
         # every file the publish job demands is one the package job makes
         for name in ("GazeItems-$TAG-mac-apple-silicon.zip", "GazeItems-$TAG-windows.zip"):
             self.assertIn(f'"{name}"', release)
@@ -375,6 +387,32 @@ class TestBuildRecipe(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "No licence file"):
             collect.collect(("lib",), into, lambda name: Fake(["lib-1.0.dist-info/METADATA"]))
         self.assertIn("notices", _read(".gitignore"))
+
+    def test_python_and_tcl_tk_texts_are_collected_and_a_missing_one_stops_the_build(self):
+        """Tcl/Tk asks for its copyright notice in every copy, Python for its licence. Catches either text
+        not being copied into libraries/, a missing one letting the build go on, and the notices table
+        losing its OpenSSL row."""
+        collect = _load("collect_notices", "build", "collect_notices.py")
+        tmp = tempfile.mkdtemp(prefix="gaze_items_runtime_")
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        prefix = os.path.join(tmp, "py")
+        stdlib = os.path.join(prefix, "lib", "python3.11")
+        os.makedirs(stdlib)
+        os.makedirs(os.path.join(prefix, "lib", "tk8.6", "demos"))
+        for path, text in ((os.path.join(stdlib, "LICENSE.txt"), "python text"),
+                           (os.path.join(prefix, "lib", "tk8.6", "demos", "license.terms"), "tcl text")):
+            with open(path, "w") as f:
+                f.write(text)
+        found = collect.find_runtime_texts(prefix, stdlib)
+        into = os.path.join(tmp, "libraries")
+        self.assertEqual(collect.collect_runtime(into, found), {"python": "LICENSE.txt", "tcl-tk": "license.terms"})
+        self.assertEqual(_read_file(os.path.join(into, "python", "LICENSE.txt")), "python text")
+        self.assertEqual(_read_file(os.path.join(into, "tcl-tk", "license.terms")), "tcl text")
+        os.remove(os.path.join(prefix, "lib", "tk8.6", "demos", "license.terms"))
+        with self.assertRaisesRegex(SystemExit, "tcl-tk"):
+            collect.collect_runtime(os.path.join(tmp, "again"), collect.find_runtime_texts(prefix, stdlib))
+        self.assertIn("OpenSSL", _read("notices", "THIRD_PARTY_NOTICES.md"))
+        self.assertIn('"python", "tcl-tk"', _read("gaze_items", "selftest.py"))
 
     def test_a_built_app_that_fails_or_says_nothing_is_not_passed(self):
         """build/check_app.py decides whether a build may ship. Catches a

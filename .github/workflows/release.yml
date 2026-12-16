@@ -8,12 +8,14 @@ name: Release
 # holds each zip and its .sha256, then publishes it (users' apps only see a published release). If anything
 # failed, the release stays a draft. A re-run on an already published release changes nothing. Drafts do not
 # lock a tag, so two jobs each creating one made two (seen in Autobattler Helper): only "draft" creates.
+# A small job ("tested") checks whether dev-tests already passed these exact files; if so the build skips the tests.
 on:
   push:
     tags: ['v*']
 
 permissions:
-  contents: write   # create the draft release and attach files; nothing else
+  contents: write   # create the draft release and attach files
+  actions: read     # read whether dev-tests already passed these files
 
 concurrency:
   group: release-${{ github.ref_name }}
@@ -40,11 +42,42 @@ jobs:
             gh release create "$TAG" --draft --title "Gaze Items ${TAG#v}" --notes-file notes.md
           fi
 
+  # A release does not test again what dev-tests already passed: when a successful dev-tests run
+  # (tests.yml) was on a commit with exactly this commit's files (same tree hash; the commits
+  # themselves differ, the tag's is made by tools/release.py), the build below skips the tests.
+  tested:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      skip: ${{ steps.same.outputs.skip }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Get the source
+        uses: actions/checkout@v4
+      - name: Did dev-tests already pass exactly these files?
+        id: same
+        run: |
+          here="$(git rev-parse 'HEAD^{tree}')"
+          skip=false
+          shas="$(gh api "repos/$GH_REPO/actions/workflows/tests.yml/runs?branch=dev-tests&status=success&per_page=20" --jq '.workflow_runs[].head_sha' || true)"
+          for sha in $shas; do
+            tree="$(gh api "repos/$GH_REPO/git/commits/$sha" --jq '.tree.sha' || true)"
+            if [ "$tree" = "$here" ]; then
+              echo "dev-tests passed these exact files at $sha; the build skips the tests."
+              skip=true
+              break
+            fi
+          done
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
   package:
-    needs: draft
+    needs: [draft, tested]
     uses: ./.github/workflows/package.yml   # the same build a test push runs; it attaches the zips to the draft
     with:
       tag: ${{ github.ref_name }}
+      skip_tests: ${{ needs.tested.outputs.skip == 'true' }}
 
   publish:
     needs: [draft, package]   # no "if:" line: it runs only when the draft job and both builds succeeded

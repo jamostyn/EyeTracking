@@ -50,7 +50,7 @@ a test push has not already done:
   release for the tag with the changelog's text for that version (or reuses the one that exists). **package**
   is the package workflow with the tag: it attaches the zips to the draft; it skips the Tk check and the test suite
   when **tested** (a small job before it) found a successful `dev-tests` run on a commit with exactly the same files
-  (same tree hash), so run `tools/push_tests.py` after the last commit of the release and wait for it to pass.
+  (apart from the `__version__` line), so run `tools/push_tests.py` after the last commit of the release and wait for it to pass.
   **publish** runs only if the draft
   job and both builds succeeded; it checks that the release holds both zips and both `.sha256` files, then
   publishes it as the latest release. If anything failed, the release stays a draft; fix it, raise the

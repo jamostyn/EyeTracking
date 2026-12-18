@@ -304,6 +304,10 @@ class TestBuildRecipe(unittest.TestCase):
         self.assertEqual(text.count("if: ${{ !inputs.skip_tests }}"), 2)   # the Tk check and the suite
         self.assertIn("skip_tests: ${{ needs.tested.outputs.skip == 'true' }}", release)
         self.assertIn("workflows/tests.yml/runs?branch=dev-tests&status=success", release)
+        # the comparison ignores exactly the version line (the release writes its version there)
+        self.assertIn("gaze_items/__init__.py", release)
+        self.assertIn("fetch-depth: 0", release)
+        self.assertIn("fetch-depth: 0", release)   # the comparison reads the test branch's commits
         # every file the publish job demands is one the package job makes
         for name in ("GazeItems-$TAG-mac-apple-silicon.zip", "GazeItems-$TAG-windows.zip"):
             self.assertIn(f'"{name}"', release)
@@ -312,6 +316,34 @@ class TestBuildRecipe(unittest.TestCase):
             self.assertIn(f"name: {system}", text)
         self.assertFalse(os.path.exists(os.path.join(ROOT, ".github", "workflows", "build.yml")))
         self.assertFalse(os.path.exists(os.path.join(ROOT, "build", "release.sh")))
+
+    @unittest.skipUnless(shutil.which("bash") and shutil.which("git"), "needs bash and git")
+    def test_a_release_skips_testing_only_for_files_dev_tests_passed_apart_from_the_version_line(self):
+        """Catches: the skip never matching (the release writes its own version into gaze_items/__init__.py, so a
+        plain tree hash always differed), or matching when any other file differs. Runs the workflow's own
+        comparison on made-up commits."""
+        workflow = _read(".github", "workflows", "release.yml")
+        function = re.search(r"^ +(norm\(\) \{.*?^ +\})$", workflow, re.M | re.S).group(1)
+        with tempfile.TemporaryDirectory() as folder:
+            def git(*args, **options):
+                return subprocess.run(["git", "--git-dir", folder, "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                                      check=True, capture_output=True, text=True, **options).stdout.strip()
+
+            def commit(version, other):   # a bare repository: the commit is built from blobs and trees
+                def blob(text):
+                    return git("hash-object", "-w", "--stdin", input=text)
+                init = blob('__version__ = "%s"\n' % version)
+                package = git("mktree", input=f"100644 blob {init}\t__init__.py\n")
+                top = git("mktree", input=f"100644 blob {blob(other)}\tother.py\n040000 tree {package}\tgaze_items\n")
+                return git("commit-tree", top, "-m", "c")
+            git("init", "-q", "--bare", "--template=")
+            tested, released, changed = commit("0.1.15", "a"), commit("0.1.16", "a"), commit("0.1.16", "b")
+
+            def norm(commit_id):
+                return subprocess.run(["bash", "-c", function + f"\nnorm {commit_id}"], env={**os.environ, "GIT_DIR": folder},
+                                      check=True, capture_output=True, text=True).stdout
+            self.assertEqual(norm(tested), norm(released))
+            self.assertNotEqual(norm(released), norm(changed))
 
     def test_the_versions_the_build_installs_are_pinned(self):
         """A release is built from pinned versions. Catches a library or the app
@@ -464,7 +496,6 @@ class TestBuildRecipe(unittest.TestCase):
         every branch, a run that releases or attaches anything (no tag is passed), and a lost system
         or model fetch or timing report in the shared build it calls."""
         text = _read(".github", "workflows", "tests.yml")
-        self.assertIn("branches: [dev-tests]", text)
         self.assertNotIn("tags:", text)
         self.assertIn("uses: ./.github/workflows/package.yml", text)
         self.assertNotIn("tag:", text)
@@ -473,7 +504,9 @@ class TestBuildRecipe(unittest.TestCase):
         for system in ("windows-latest", "macos-latest"):
             self.assertIn(system, package)
         self.assertLess(package.index("download-model"), package.index("build/test_times.py"))
-        self.assertIn("if: inputs.tag == ''", package)   # kept with the run, not released
+        self.assertIn("inputs.tag == ''", package)   # kept with the run, not released
+        self.assertIn("branches: [dev-tests, dev-probe]", text)
+        self.assertIn(".probe-tests", package)
 
 
 class TestReleasedMode(unittest.TestCase):

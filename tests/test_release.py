@@ -317,6 +317,7 @@ class TestBuildRecipe(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(ROOT, ".github", "workflows", "build.yml")))
         self.assertFalse(os.path.exists(os.path.join(ROOT, "build", "release.sh")))
 
+    @unittest.skipIf(os.name == "nt", "the release workflow runs its bash lines on Linux only")
     @unittest.skipUnless(shutil.which("bash") and shutil.which("git"), "needs bash and git")
     def test_a_release_skips_testing_only_for_files_dev_tests_passed_apart_from_the_version_line(self):
         """Catches: the skip never matching (the release writes its own version into gaze_items/__init__.py, so a

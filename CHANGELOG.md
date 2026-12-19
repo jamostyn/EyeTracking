@@ -3,6 +3,16 @@
 What changed in each shipped version, newest first. The release
 flow (RELEASING.md) uses a version's section as the notes of its release on GitHub.
 
+## 0.3.1 — 2026-12-19
+
+Trackpad scrolling now works everywhere. Nothing you saved needs changing.
+
+- **Trackpad two-finger scrolling now works in every panel, table and list on the Mac.** It scrolls every
+  list, table, text box and scrolling panel (the viewer's side column and item rows too), as the
+  mouse wheel does. A scrolling panel now scrolls with the pointer anywhere over it, not only over
+  its background, and a gesture moves it as far as the fingers move. Over a drop-down, the wheel
+  still picks its value and leaves the panel where it is.
+
 ## 0.3.0 — 2026-12-18
 
 Tables now copy as real tables, and text boxes can be selected and copied. Nothing you saved

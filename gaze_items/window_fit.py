@@ -8,7 +8,8 @@ A window can never be made so small that a control is hidden, cut off or overlap
   window wider (and measures again when its text changes). It asks for its ``minimum`` width.
 - ``scrolled`` is a frame whose content scrolls up and down; ``add_bars`` gives a table,
   list or text box its scrollbars. Both ask for very little room, so what sits around them
-  (the buttons) decides the smallest size and stays in view.
+  (the buttons) decides the smallest size and stays in view. Both scroll with the mouse wheel
+  and trackpad gestures through the workspace's shared ``scroll`` part.
 - ``shorten`` cuts one very long name for display (the full name is kept by the caller).
 The same idea, with the same names, is in Tutoring Software (``window_fit.py``); each project
 keeps its own copy (nothing in ``shared/`` yet, see KNOWLEDGE.md).
@@ -20,10 +21,31 @@ import math
 import tkinter as tk
 from tkinter import ttk
 
+from workspace_shared import use_part
+
+scroll = use_part("scroll", "gaze_items")
+
 SCREEN_MARGIN = (40, 100)   # room kept for the taskbar / Dock, menu bar and window frame
 REFIT_DELAY_MS = 30
 TEXT_LONGEST = 300          # a wrapped text longer than this is cut for display
 SCROLL_VIEW_HEIGHT = 60     # how tall a scrolling part asks to be (it grows when there is room)
+SCROLL_STEP_PX = scroll.STEP_PX   # a scrolled part moves this many pixels per step, the trackpad
+                                  # pixels per step too: a gesture moves the view as far as the fingers
+OWN_WHEEL = ("TCombobox",)  # its own wheel picks a value; a scrolled part leaves the wheel to it
+
+
+def scrolls_panel(under) -> bool:
+    """Whether a wheel or gesture over ``under`` (the widget under the pointer, or None)
+    scrolls the panel holding it: not over a control whose own wheel changes its value."""
+    return under is None or under.winfo_class() not in OWN_WHEEL
+
+
+def pointer_widget(widget: tk.Misc):
+    """The widget under the mouse pointer, or None (outside the app, a menu, a Tk-internal window)."""
+    try:
+        return widget.winfo_containing(*widget.winfo_pointerxy())
+    except (tk.TclError, KeyError):
+        return None
 
 
 def screen_limit(win: tk.Misc) -> tuple[int, int]:
@@ -147,6 +169,7 @@ def add_bars(frame: tk.Misc, widget, horizontal: bool = False) -> None:
     bar = ttk.Scrollbar(frame, orient="vertical", command=widget.yview)
     bar.grid(row=0, column=1, sticky="ns")
     widget.configure(yscrollcommand=bar.set)
+    scroll.add(widget)
     if horizontal:
         across = ttk.Scrollbar(frame, orient="horizontal", command=widget.xview)
         across.grid(row=1, column=0, sticky="ew")
@@ -162,7 +185,7 @@ def scrolled(parent: tk.Misc, max_height: int | None = None):
     has a set height here, so it sends no event of its own when it needs more."""
     outer = ttk.Frame(parent)
     canvas = tk.Canvas(outer, highlightthickness=0, borderwidth=0, width=1,
-                       height=SCROLL_VIEW_HEIGHT)
+                       height=SCROLL_VIEW_HEIGHT, yscrollincrement=SCROLL_STEP_PX)
     bar = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
     canvas.configure(yscrollcommand=bar.set)
     bar.pack(side="right", fill="y")
@@ -197,17 +220,14 @@ def scrolled(parent: tk.Misc, max_height: int | None = None):
         if measure():
             refit(canvas.winfo_toplevel())
 
-    def wheel(event):
-        step = -1 if (event.delta > 0 or getattr(event, "num", 0) == 4) else 1
-        canvas.yview_scroll(step, "units")
+    def scroll_by(steps):
+        if scrolls_panel(pointer_widget(canvas)):
+            canvas.yview_scroll(steps, "units")
 
     win = outer.winfo_toplevel()
     win._scrolling_areas = [*getattr(win, "_scrolling_areas", ()), measure]
     inner.bind("<Configure>", content_resized)
     canvas.bind("<Configure>", place)
-    for widget in (canvas, inner):
-        widget.bind("<MouseWheel>", wheel)
-        widget.bind("<Button-4>", wheel)
-        widget.bind("<Button-5>", wheel)
+    scroll.add(canvas, scroll_by, step_px=SCROLL_STEP_PX)
     outer.canvas, outer.inner = canvas, inner
     return outer, inner

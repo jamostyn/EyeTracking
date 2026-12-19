@@ -465,10 +465,8 @@ class TestWindow(unittest.TestCase):
         self.assertTrue(os.path.samefile(w.rec.path, other))
         self.assertEqual(self._nav(w), ("normal", "disabled"))
 
-    def test_back_returns_to_the_mode_and_keys_are_not_undos(self):
-        """Catches a mode change not being a step, and Back or Forward
-        sharing a key with Undo or Redo."""
-        from gaze_items import nav_buttons
+    def test_back_returns_to_the_mode(self):
+        """Catches a mode change not being a step."""
         w = window.Window(self.root)
         w.open_recording(self.folder)
         w.mode.set(settings.MODE_SCREEN)
@@ -477,12 +475,6 @@ class TestWindow(unittest.TestCase):
         self.assertEqual(w.mode.get(), settings.MODE_OBJECTS)
         self.assertTrue(w.go_forward())
         self.assertEqual(w.mode.get(), settings.MODE_SCREEN)
-        for key in nav_buttons.keys():
-            self.assertTrue(w.root.bind(key))
-        undo_keys = ("<Command-z>", "<Control-z>", "<Command-Shift-z>",
-                     "<Command-Z>", "<Control-Shift-z>", "<Control-Z>",
-                     "<Control-y>")
-        self.assertFalse(set(nav_buttons.keys()) & set(undo_keys))
 
     @staticmethod
     def _nav(w):

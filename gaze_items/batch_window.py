@@ -12,7 +12,7 @@ The Batch box: choose the recordings and the saved items, and start
 import tkinter as tk
 from tkinter import ttk
 
-from gaze_items import catalog, library, window_fit
+from gaze_items import catalog, copying, library, window_fit
 from gaze_items.catalog_window import length, when
 
 
@@ -56,6 +56,7 @@ class BatchBox:
             self.recordings.heading(key, text=title)
             self.recordings.column(key, width=width, anchor="w")
         window_fit.add_bars(left, self.recordings)
+        copying.copyable_table(self.recordings)
         self.saved = ttk.Treeview(right, columns=("item", "views"),
                                   show="headings", height=5,
                                   selectmode="extended")
@@ -64,6 +65,7 @@ class BatchBox:
         self.saved.column("item", width=160, anchor="w")
         self.saved.column("views", width=50, anchor="w")
         window_fit.add_bars(right, self.saved)
+        copying.copyable_table(self.saved)
         self.paths = {}
         for n, entry in enumerate(catalog.entries(home)):
             self.paths[str(n)] = entry.path

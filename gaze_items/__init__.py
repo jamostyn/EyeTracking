@@ -4,4 +4,4 @@ as the head moves, and gaze is matched against them. See README.md."""
 
 # The version a release is cut from (the release flow, docs/RELEASING.md): raise it, and give
 # CHANGELOG.md a section for it, before shipping.
-__version__ = "0.2.0"
+__version__ = "0.3.0"

@@ -88,9 +88,10 @@ from tkinter import filedialog, messagebox, ttk
 import cv2
 from PIL import Image, ImageTk
 
-from gaze_items import (absent, blinks, cloud_bar, correction_bar, drawing,
-                        export, eyes, items, motion, name_box, onscreen,
-                        pipeline, recording, review, window_fit)
+from gaze_items import (absent, blinks, cloud_bar, copying, correction_bar,
+                        drawing, export, eyes, items, motion, name_box,
+                        onscreen, pipeline, recording, review, table_copy,
+                        window_fit)
 from gaze_items.adjust import WHOLE, Adjustments, same_state
 from gaze_items.history import History
 from gaze_items.nav_buttons import NavButtons
@@ -419,10 +420,11 @@ class Viewer:
             side="right")
         self.joints_var = tk.StringVar(value=body.TABLE_TITLE)
         ttk.Label(head, textvariable=self.joints_var).pack(side="left")
+        # Cmd/Ctrl+C and right-click copy it too (copying.py), the frame
+        # line above the headings.
         self.joints_tree = self._tree(side, body.HEADINGS,
-                                      height=JOINT_ROWS_SHOWN)
-        for keys in ("<Command-c>", "<Control-c>"):
-            self.joints_tree.bind(keys, lambda _e: self.copy_joints())
+                                      height=JOINT_ROWS_SHOWN,
+                                      title=self.joints_title)
 
     def _show_joints(self, n) -> None:
         """Frame n's joints in the table, the rows there changed in place
@@ -440,20 +442,16 @@ class Viewer:
         if len(have) > len(rows):
             tree.delete(*have[len(rows):])
 
-    def joints_text(self) -> str:
-        """The table on show as tab-separated text, the frame first."""
-        body = self.results.body
-        lines = [f"frame {self.frame_number}\t{self.seconds():.3f} s",
-                 "\t".join(h[1] for h in body.HEADINGS)]
-        lines += ["\t".join(row) for row in body.table(self.frame_number)]
-        return "\n".join(lines) + "\n"
+    def joints_title(self) -> list:
+        """The line copied above the joints table: the frame, and when."""
+        return table_copy.joints_title(self.frame_number, self.seconds())
 
     def copy_joints(self) -> None:
-        self.win.clipboard_clear()
-        self.win.clipboard_append(self.joints_text())
+        """The joints table on show, as a table, the frame line first."""
+        copying.copy_whole(self.joints_tree, self.joints_title())
 
     @staticmethod
-    def _tree(parent, columns, height):
+    def _tree(parent, columns, height, title=None):
         frame = ttk.Frame(parent)
         frame.pack(fill="both", expand=True)
         tree = ttk.Treeview(frame, columns=[c[0] for c in columns],
@@ -466,7 +464,7 @@ class Viewer:
         tree.configure(yscrollcommand=bar.set)
         tree.pack(side="left", fill="both", expand=True)
         bar.pack(side="left", fill="y")
-        return tree
+        return copying.copyable_table(tree, title=title)
 
     def _fill_tables(self):
         for i, look in enumerate(self.results.looks):

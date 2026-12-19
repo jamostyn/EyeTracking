@@ -222,6 +222,8 @@ def main(argv=None) -> int:
         from gaze_items import launch
         return launch.detach(args.close_terminal, dev=dev is not None)
     from gaze_items import window
+    if dev is not None:
+        dev.start()
     return window.main(modes=() if dev is None else dev.modes())
 
 

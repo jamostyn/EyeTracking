@@ -10,6 +10,7 @@ import unittest
 import numpy as np
 
 from gaze_items import items, tracker
+import tests
 from tests import synthetic
 
 
@@ -406,6 +407,11 @@ class TestFeaturesAhead(unittest.TestCase):
             return 0.0
 
         self.takes = busy
+        # Only the app's own clearing-out is counted: the test suite's own
+        # one at each thread start (tests/__init__.py) is taken out here.
+        hook = threading.Thread.start
+        threading.Thread.start = tests._start_thread
+        self.addCleanup(setattr, threading.Thread, "start", hook)
         gc.callbacks.append(started)
         self.addCleanup(lambda: started in gc.callbacks
                         and gc.callbacks.remove(started))

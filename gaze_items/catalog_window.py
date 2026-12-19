@@ -8,7 +8,7 @@ import time
 import tkinter as tk
 from tkinter import ttk
 
-from gaze_items import catalog, window_fit
+from gaze_items import catalog, copying, window_fit
 
 
 def when(start_ns) -> str:
@@ -64,6 +64,7 @@ class RecordingsBox:
             self.tree.heading(key, text=title)
             self.tree.column(key, width=width, anchor="w")
         window_fit.add_bars(frame, self.tree)
+        copying.copyable_table(self.tree)
         self.tree.bind("<Double-1>", lambda _e: self.open_selected())
         self.paths = {}
         self.fill()

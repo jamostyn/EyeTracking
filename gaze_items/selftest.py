@@ -142,6 +142,20 @@ def check_notices():
     return "the notices and the libraries' licence files are there"
 
 
+def check_table_copy():
+    """The shared parts that copy tables (tables, clipboard) are in the app
+    and write a table: they are loaded by name, so a build can leave them
+    out unseen."""
+    from gaze_items import table_copy
+    from workspace_shared import use_part
+    clipboard = use_part("clipboard", "gaze_items")
+    copy = table_copy.flavours(["Item", "Looks"], [["cup", "3"]], "document")
+    assert copy["plain"] == "Item\tLooks\ncup\t3", copy["plain"]
+    assert "<table" in copy["html"] and "\\trowd" in copy["rtf"]
+    assert clipboard.cf_html_build(copy["html"]).startswith(b"Version:")
+    return "a table copies as text, HTML and RTF"
+
+
 def check_toolkit():
     import tkinter
     from PIL import Image, ImageTk          # noqa: F401  (must import)
@@ -151,7 +165,7 @@ def check_toolkit():
 CHECKS = (("features", check_features), ("follower", check_follower),
           ("markers", check_markers), ("detector", check_detector),
           ("video", check_video), ("priority", check_priority),
-          ("notices", check_notices),
+          ("notices", check_notices), ("table copy", check_table_copy),
           ("window toolkit", check_toolkit))
 
 

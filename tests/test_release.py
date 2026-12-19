@@ -284,7 +284,7 @@ class TestBuildRecipe(unittest.TestCase):
             self.assertIn(f"os: {system}", text)
         # No Intel Mac build (decided 2026-12-11): it would only cost time.
         self.assertNotIn("intel", text.lower().replace("no intel mac", ""))
-        steps = ["download-model", "build/test_times.py", "build/collect_notices.py",
+        steps = ["download-model", "build/test_times.py", "tests.test_clipboard", "build/collect_notices.py",
                  "PyInstaller --noconfirm build/gaze_items.spec", "python build/check_app.py",
                  "hashlib.sha256", "build/check_sha256.py", "gh release upload"]
         places = [text.index(step) for step in steps]
@@ -301,7 +301,9 @@ class TestBuildRecipe(unittest.TestCase):
         self.assertIn("--draft=false --latest", release)
         # a release builds only when dev-tests passed these exact files: the two files agree on the input
         self.assertIn("skip_tests:\n        type: boolean", text)
-        self.assertEqual(text.count("if: ${{ !inputs.skip_tests }}"), 2)   # the Tk check and the suite
+        # the Tk check, the suite and the real clipboard test
+        self.assertEqual(text.count("if: ${{ !inputs.skip_tests }}"), 3)
+        self.assertIn("WS_REAL_CLIPBOARD", text)
         self.assertIn("skip_tests: ${{ needs.tested.outputs.skip == 'true' }}", release)
         self.assertIn("workflows/tests.yml/runs?branch=dev-tests&status=success", release)
         # the comparison ignores exactly the version line (the release writes its version there)
@@ -507,24 +509,33 @@ class TestBuildRecipe(unittest.TestCase):
         self.assertLess(package.index("download-model"), package.index("build/test_times.py"))
         self.assertIn("inputs.tag == ''", package)   # kept with the run, not released
         self.assertIn("branches: [dev-tests, dev-probe]", text)
-        self.assertIn(".probe-tests", package)
+        # Windows checks the id file out with CRLF; read raw, no id is found (2026-12-18 probe).
+        self.assertIn("-m unittest -v $(tr -d '\\r' < .probe-tests)", package)
 
 
 class TestReleasedMode(unittest.TestCase):
     def test_a_copy_without_dev_features_runs_and_refuses_dev(self):
-        """A released copy is the app with gaze_items/dev_only left out.
-        Catches released code that needs a dev file (it would not start),
-        and --dev doing anything there but saying it has none."""
+        """A released copy is the app with gaze_items/dev_only left out,
+        and the shared code it ships (workspace_shared/). Catches released
+        code that needs a dev file (it would not start), the copy reaching
+        for shared code outside itself (a development install has it; a
+        GitHub machine and a user do not), and --dev doing anything there
+        but saying it has none."""
         tmp = tempfile.mkdtemp(prefix="gaze-released-")
         self.addCleanup(shutil.rmtree, tmp, True)
-        shutil.copytree(os.path.dirname(gaze_items.__file__),
-                        os.path.join(tmp, "gaze_items"),
-                        ignore=shutil.ignore_patterns("dev_only",
-                                                      "__pycache__"))
+        skip = shutil.ignore_patterns("dev_only", "__pycache__")
+        for part in ("gaze_items", "workspace_shared"):
+            shutil.copytree(os.path.join(ROOT, part), os.path.join(tmp, part),
+                            ignore=skip)
+        # Only the copy's own shared code may be found.
+        start = ("import os, runpy, sys; sys.path[:] = [p for p in sys.path "
+                 "if not os.path.isdir(os.path.join(p, 'workspace_shared'))]; "
+                 "sys.path.insert(0, os.getcwd()); sys.argv[0] = 'gaze_items'; "
+                 "runpy.run_module('gaze_items', run_name='__main__')")
 
         def run(*args):
             return subprocess.run(
-                [sys.executable, "-B", "-m", "gaze_items", *args], cwd=tmp,
+                [sys.executable, "-B", "-c", start, *args], cwd=tmp,
                 capture_output=True, text=True, timeout=60)
         done = run("--version")
         self.assertEqual((done.returncode, done.stdout.strip()),

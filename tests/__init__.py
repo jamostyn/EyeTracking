@@ -5,7 +5,7 @@ Run from the project folder:
     python -m unittest discover -s tests -t .
 
 IMPORTANT: this file runs before any test imports the app. Do not import
-`gaze_items` above these lines. It does three things:
+`gaze_items` above these lines. It does four things:
 
 1. Points the app's data folder (GAZE_ITEMS_DATA, gaze_items/settings.py) at
    a throwaway folder, so no test can read or change the person's
@@ -19,6 +19,9 @@ IMPORTANT: this file runs before any test imports the app. Do not import
    unexpectedly" window. There, a test that tries to start a window is
    skipped ("needs window") instead; the same tests run on a real Mac and on
    GitHub (dev-tests branch).
+4. Once the window toolkit is loaded, frees leftover window objects on the
+   main thread before any thread starts (a Mac or Windows run aborts when
+   another thread frees them).
 """
 
 import atexit
@@ -57,6 +60,25 @@ def _run_with_fresh_time(test, result=None):
 
 
 unittest.TestCase.run = _run_with_fresh_time
+
+# Tk window objects left by earlier tests are freed by whichever thread happens to run Python's
+# garbage collector. If that is a background thread (the clipboard's Mac writer, a tracking job),
+# Tcl aborts the whole run: "async handler deleted by the wrong thread" (exit code 3 on Windows,
+# 134 on a Mac). So once Tk is loaded, every thread start first frees them on the main thread.
+import gc  # noqa: E402
+import sys  # noqa: E402
+import threading  # noqa: E402
+
+_start_thread = threading.Thread.start
+
+
+def _start_after_freeing_windows(thread):
+    if "tkinter" in sys.modules and threading.current_thread() is threading.main_thread():
+        gc.collect()
+    return _start_thread(thread)
+
+
+threading.Thread.start = _start_after_freeing_windows
 
 IN_SANDBOX = bool(os.environ.get("SANDBOX_RUNTIME"))
 if IN_SANDBOX:

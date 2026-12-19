@@ -5,6 +5,17 @@ flow (RELEASING.md) uses a version's section as the notes of its release on GitH
 
 ## Unreleased
 
+- **Trackpad scrolling everywhere.** Two-finger scrolling on a Mac trackpad now scrolls every
+  list, table, text box and scrolling panel (the viewer's side column and item rows too), as the
+  mouse wheel does. A scrolling panel now scrolls with the pointer anywhere over it, not only over
+  its background, and a gesture moves it as far as the fingers move. Over a drop-down, the wheel
+  still picks its value and leaves the panel where it is.
+
+## 0.3.0 — 2026-12-18
+
+Tables now copy as real tables, and text boxes can be selected and copied. Nothing you saved
+needs changing.
+
 - **Tables copy as tables.** Every table (the viewer's Looks and Items, Recordings, Batch,
   History) can be copied with a right-click (**Copy row**, **Copy whole table** with its
   headings) or Cmd+C / Ctrl+C (the selected rows, or the whole table when none is selected). A

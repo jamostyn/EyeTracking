@@ -26,7 +26,9 @@ those parts in their own licence files.
 | OpenCV (opencv-python-headless) | reading video, finding features, drawing | Apache 2.0 for OpenCV; MIT for the packaging; the libraries it carries (FFmpeg and others) under their own licences, listed in `libraries/opencv-python-headless/` |
 | NumPy | arrays | BSD 3-Clause and others, listed in `libraries/numpy/` |
 | Pillow | pictures in windows | MIT-CMU, with the libraries it carries listed in `libraries/pillow/` |
-| Python and Tcl/Tk | the language and the window toolkit | Python Software Foundation Licence; Tcl/Tk licence (BSD-style) |
+| Python | the language | Python Software Foundation Licence; text in `libraries/python/` |
+| Tcl/Tk | the window toolkit | Tcl/Tk licence (BSD-style); text, with its copyright notice, in `libraries/tcl-tk/` |
+| OpenSSL (inside Python's ssl module) | secure download of the model | Apache 2.0; text in `APACHE-2.0.txt` here |
 | PyInstaller | packaging the app | GPL 2 with an exception that lets the apps it makes be given away under any terms |
 
 The FFmpeg libraries in OpenCV's package are kept as their own files inside the app, so they can

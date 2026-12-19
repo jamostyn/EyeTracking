@@ -16,12 +16,18 @@ import unittest
 
 import gaze_items
 from gaze_items import detect, selftest, settings
+from tests import slow
 
 ROOT = settings.PROJECT
 
 
 def _read(*parts):
     with open(os.path.join(ROOT, *parts), encoding="utf-8") as f:
+        return f.read()
+
+
+def _read_file(path):
+    with open(path, encoding="utf-8") as f:
         return f.read()
 
 
@@ -135,6 +141,7 @@ class TestWhereFilesLive(unittest.TestCase):
 
 
 class TestSelfTest(unittest.TestCase):
+    @slow
     def test_from_the_source_every_check_passes(self):
         """The same checks a built app must pass. Catches a check that
         cannot pass even here (it would block every release), and the
@@ -277,7 +284,7 @@ class TestBuildRecipe(unittest.TestCase):
             self.assertIn(f"os: {system}", text)
         # No Intel Mac build (decided 2026-12-11): it would only cost time.
         self.assertNotIn("intel", text.lower().replace("no intel mac", ""))
-        steps = ["download-model", "build/test_times.py", "build/collect_notices.py",
+        steps = ["download-model", "build/test_times.py", "tests.test_clipboard", "build/collect_notices.py",
                  "PyInstaller --noconfirm build/gaze_items.spec", "python build/check_app.py",
                  "hashlib.sha256", "build/check_sha256.py", "gh release upload"]
         places = [text.index(step) for step in steps]
@@ -292,6 +299,17 @@ class TestBuildRecipe(unittest.TestCase):
         self.assertIn("needs: [draft, package]", release)
         self.assertNotRegex(release[release.index("  publish:"):], r"(?m)^\s*if:")   # runs only when all succeeded
         self.assertIn("--draft=false --latest", release)
+        # a release builds only when dev-tests passed these exact files: the two files agree on the input
+        self.assertIn("skip_tests:\n        type: boolean", text)
+        # the Tk check, the suite and the real clipboard test
+        self.assertEqual(text.count("if: ${{ !inputs.skip_tests }}"), 3)
+        self.assertIn("WS_REAL_CLIPBOARD", text)
+        self.assertIn("skip_tests: ${{ needs.tested.outputs.skip == 'true' }}", release)
+        self.assertIn("workflows/tests.yml/runs?branch=dev-tests&status=success", release)
+        # the comparison ignores exactly the version line (the release writes its version there)
+        self.assertIn("gaze_items/__init__.py", release)
+        self.assertIn("fetch-depth: 0", release)
+        self.assertIn("fetch-depth: 0", release)   # the comparison reads the test branch's commits
         # every file the publish job demands is one the package job makes
         for name in ("GazeItems-$TAG-mac-apple-silicon.zip", "GazeItems-$TAG-windows.zip"):
             self.assertIn(f'"{name}"', release)
@@ -300,6 +318,35 @@ class TestBuildRecipe(unittest.TestCase):
             self.assertIn(f"name: {system}", text)
         self.assertFalse(os.path.exists(os.path.join(ROOT, ".github", "workflows", "build.yml")))
         self.assertFalse(os.path.exists(os.path.join(ROOT, "build", "release.sh")))
+
+    @unittest.skipIf(os.name == "nt", "the release workflow runs its bash lines on Linux only")
+    @unittest.skipUnless(shutil.which("bash") and shutil.which("git"), "needs bash and git")
+    def test_a_release_skips_testing_only_for_files_dev_tests_passed_apart_from_the_version_line(self):
+        """Catches: the skip never matching (the release writes its own version into gaze_items/__init__.py, so a
+        plain tree hash always differed), or matching when any other file differs. Runs the workflow's own
+        comparison on made-up commits."""
+        workflow = _read(".github", "workflows", "release.yml")
+        function = re.search(r"^ +(norm\(\) \{.*?^ +\})$", workflow, re.M | re.S).group(1)
+        with tempfile.TemporaryDirectory() as folder:
+            def git(*args, **options):
+                return subprocess.run(["git", "--git-dir", folder, "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                                      check=True, capture_output=True, text=True, **options).stdout.strip()
+
+            def commit(version, other):   # a bare repository: the commit is built from blobs and trees
+                def blob(text):
+                    return git("hash-object", "-w", "--stdin", input=text)
+                init = blob('__version__ = "%s"\n' % version)
+                package = git("mktree", input=f"100644 blob {init}\t__init__.py\n")
+                top = git("mktree", input=f"100644 blob {blob(other)}\tother.py\n040000 tree {package}\tgaze_items\n")
+                return git("commit-tree", top, "-m", "c")
+            git("init", "-q", "--bare", "--template=")
+            tested, released, changed = commit("0.1.15", "a"), commit("0.1.16", "a"), commit("0.1.16", "b")
+
+            def norm(commit_id):
+                return subprocess.run(["bash", "-c", function + f"\nnorm {commit_id}"], env={**os.environ, "GIT_DIR": folder},
+                                      check=True, capture_output=True, text=True).stdout
+            self.assertEqual(norm(tested), norm(released))
+            self.assertNotEqual(norm(released), norm(changed))
 
     def test_the_versions_the_build_installs_are_pinned(self):
         """A release is built from pinned versions. Catches a library or the app
@@ -376,6 +423,32 @@ class TestBuildRecipe(unittest.TestCase):
             collect.collect(("lib",), into, lambda name: Fake(["lib-1.0.dist-info/METADATA"]))
         self.assertIn("notices", _read(".gitignore"))
 
+    def test_python_and_tcl_tk_texts_are_collected_and_a_missing_one_stops_the_build(self):
+        """Tcl/Tk asks for its copyright notice in every copy, Python for its licence. Catches either text
+        not being copied into libraries/, a missing one letting the build go on, and the notices table
+        losing its OpenSSL row."""
+        collect = _load("collect_notices", "build", "collect_notices.py")
+        tmp = tempfile.mkdtemp(prefix="gaze_items_runtime_")
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        prefix = os.path.join(tmp, "py")
+        stdlib = os.path.join(prefix, "lib", "python3.11")
+        os.makedirs(stdlib)
+        os.makedirs(os.path.join(prefix, "lib", "tk8.6", "demos"))
+        for path, text in ((os.path.join(stdlib, "LICENSE.txt"), "python text"),
+                           (os.path.join(prefix, "lib", "tk8.6", "demos", "license.terms"), "tcl text")):
+            with open(path, "w") as f:
+                f.write(text)
+        found = collect.find_runtime_texts(prefix, stdlib)
+        into = os.path.join(tmp, "libraries")
+        self.assertEqual(collect.collect_runtime(into, found), {"python": "LICENSE.txt", "tcl-tk": "license.terms"})
+        self.assertEqual(_read_file(os.path.join(into, "python", "LICENSE.txt")), "python text")
+        self.assertEqual(_read_file(os.path.join(into, "tcl-tk", "license.terms")), "tcl text")
+        os.remove(os.path.join(prefix, "lib", "tk8.6", "demos", "license.terms"))
+        with self.assertRaisesRegex(SystemExit, "tcl-tk"):
+            collect.collect_runtime(os.path.join(tmp, "again"), collect.find_runtime_texts(prefix, stdlib))
+        self.assertIn("OpenSSL", _read("notices", "THIRD_PARTY_NOTICES.md"))
+        self.assertIn('"python", "tcl-tk"', _read("gaze_items", "selftest.py"))
+
     def test_a_built_app_that_fails_or_says_nothing_is_not_passed(self):
         """build/check_app.py decides whether a build may ship. Catches a
         missing app, an app that exits 0 without a report (an old report
@@ -426,7 +499,6 @@ class TestBuildRecipe(unittest.TestCase):
         every branch, a run that releases or attaches anything (no tag is passed), and a lost system
         or model fetch or timing report in the shared build it calls."""
         text = _read(".github", "workflows", "tests.yml")
-        self.assertIn("branches: [dev-tests]", text)
         self.assertNotIn("tags:", text)
         self.assertIn("uses: ./.github/workflows/package.yml", text)
         self.assertNotIn("tag:", text)
@@ -435,7 +507,44 @@ class TestBuildRecipe(unittest.TestCase):
         for system in ("windows-latest", "macos-latest"):
             self.assertIn(system, package)
         self.assertLess(package.index("download-model"), package.index("build/test_times.py"))
-        self.assertIn("if: inputs.tag == ''", package)   # kept with the run, not released
+        self.assertIn("inputs.tag == ''", package)   # kept with the run, not released
+        self.assertIn("branches: [dev-tests, dev-probe]", text)
+        # Windows checks the id file out with CRLF; read raw, no id is found (2026-12-18 probe).
+        self.assertIn("-m unittest -v $(tr -d '\\r' < .probe-tests)", package)
+
+
+class TestReleasedMode(unittest.TestCase):
+    def test_a_copy_without_dev_features_runs_and_refuses_dev(self):
+        """A released copy is the app with gaze_items/dev_only left out,
+        and the shared code it ships (workspace_shared/). Catches released
+        code that needs a dev file (it would not start), the copy reaching
+        for shared code outside itself (a development install has it; a
+        GitHub machine and a user do not), and --dev doing anything there
+        but saying it has none."""
+        tmp = tempfile.mkdtemp(prefix="gaze-released-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        skip = shutil.ignore_patterns("dev_only", "__pycache__")
+        for part in ("gaze_items", "workspace_shared"):
+            shutil.copytree(os.path.join(ROOT, part), os.path.join(tmp, part),
+                            ignore=skip)
+        # Only the copy's own shared code may be found.
+        start = ("import os, runpy, sys; sys.path[:] = [p for p in sys.path "
+                 "if not os.path.isdir(os.path.join(p, 'workspace_shared'))]; "
+                 "sys.path.insert(0, os.getcwd()); sys.argv[0] = 'gaze_items'; "
+                 "runpy.run_module('gaze_items', run_name='__main__')")
+
+        def run(*args):
+            return subprocess.run(
+                [sys.executable, "-B", "-c", start, *args], cwd=tmp,
+                capture_output=True, text=True, timeout=60)
+        done = run("--version")
+        self.assertEqual((done.returncode, done.stdout.strip()),
+                         (0, gaze_items.__version__), done.stderr)
+        for args in (("--dev",), ("--dev", "download-body-models"),
+                     ("body", "x")):
+            done = run(*args)
+            self.assertEqual(done.returncode, 1, args)
+            self.assertIn("no dev features", done.stderr)
 
 
 if __name__ == "__main__":

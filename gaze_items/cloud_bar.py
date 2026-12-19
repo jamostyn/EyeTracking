@@ -23,7 +23,7 @@ are cloud.py's.
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from gaze_items import cloud, export, recording, window_fit
+from gaze_items import cloud, copying, export, recording, window_fit
 
 COLOUR = "#4aa3ff"              # Pupil Cloud's, on the timeline
 RING_BGR = (255, 163, 74)       # ... and on the picture (blue, green, red)
@@ -235,7 +235,7 @@ class CloudBar:
                        wrap="none")
         window_fit.add_bars(holder, text, horizontal=True)
         text.insert("1.0", cloud.report(result, self.pairs))
-        text.configure(state="disabled")
+        copying.copyable_text(text)
 
         def save():
             path = filedialog.asksaveasfilename(

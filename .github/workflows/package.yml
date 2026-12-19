@@ -8,13 +8,17 @@ name: Package
 # the zip and its .sha256 are attached to the draft release that release.yml's "draft" job made (only
 # that job creates a release: drafts do not lock a tag, so two jobs each creating one made two). Without
 # a tag they are kept for 7 days as the run's files and no release is touched. Any failing step stops
-# that platform. Nothing is signed (that costs money). No Intel Mac build.
+# that platform. Nothing is signed (that costs money). No Intel Mac build. With skip_tests (a release
+# whose exact files dev-tests already passed) the Tk check and the test suite are left out: it builds only.
 on:
   workflow_call:
     inputs:
       tag:
         type: string
         default: ''          # '' = no release: nothing is attached to one
+      skip_tests:
+        type: boolean
+        default: false       # true (release.yml, when dev-tests already passed these exact files): build only
 
 # No "permissions:" here on purpose: the caller's apply (tests.yml read-only, release.yml write).
 
@@ -52,28 +56,53 @@ jobs:
       # The window tests skip themselves when Tk cannot start. Here that would hide a real gap,
       # so fail loudly first instead.
       - name: Check Tk works
+        if: ${{ !inputs.skip_tests }}
         run: python -c "import tkinter; root = tkinter.Tk(); root.withdraw(); print('Tk', tkinter.TkVersion); root.destroy()"
       - name: Tests (the whole suite)
+        if: ${{ !inputs.skip_tests }}
         shell: bash
         # The same tests as "python -m unittest discover -s tests -t .", then where the time went on
         # this system. -u: unbuffered, so a test that hangs is named by the last line of the log
         # (the one test started and not finished) before the 2-minute stop in tests/__init__.py.
-        run: python -u -X faulthandler build/test_times.py 2>&1 | tee tests.log
+        # A window probe (dev-probe branch, file .probe-tests = the test ids) runs only those tests.
+        # Windows checks the file out with CRLF: the carriage returns are dropped, or no id is found.
+        run: |
+          if [ -f .probe-tests ]; then
+            python -u -X faulthandler -m unittest -v $(tr -d '\r' < .probe-tests) 2>&1 | tee tests.log
+          else
+            python -u -X faulthandler build/test_times.py 2>&1 | tee tests.log
+          fi
+      # The shared clipboard part's real write-then-read test (tests/test_clipboard.py, copied with the part by
+      # the workspace): it writes the system clipboard and reads it back, so it runs only here, on the
+      # Mac and Windows jobs (probe runs too), never on a developer's machine by itself.
+      - name: Real clipboard write-then-read
+        if: ${{ !inputs.skip_tests }}
+        env:
+          WS_REAL_CLIPBOARD: "1"
+        run: python -m unittest tests.test_clipboard -v
       # Read back later without signing in (tools/ci_status.py): why a run was stopped, then one
       # annotation per failing test with everything its assertion said.
       - name: Name the failing tests
         if: failure()
         run: python build/failed_tests.py tests.log
+      - name: A window probe stops here (nothing is built)
+        id: probe
+        shell: bash
+        run: if [ -f .probe-tests ]; then echo "probe=true" >> "$GITHUB_OUTPUT"; else echo "probe=false" >> "$GITHUB_OUTPUT"; fi
       - name: Collect the libraries' licence files (they go inside the app)
+        if: steps.probe.outputs.probe != 'true'
         run: python build/collect_notices.py
       - name: Build the app
+        if: steps.probe.outputs.probe != 'true'
         run: python -m PyInstaller --noconfirm build/gaze_items.spec
       - name: Check the built app works (no window)
+        if: steps.probe.outputs.probe != 'true'
         run: python build/check_app.py
       - name: The Mac app must be for the Apple chip
-        if: runner.os == 'macOS'
+        if: steps.probe.outputs.probe != 'true' && runner.os == 'macOS'
         run: python -c "import platform; assert platform.machine() == 'arm64', platform.machine()"
       - name: Zip it, and work out its SHA-256
+        if: steps.probe.outputs.probe != 'true'
         shell: bash
         run: |
           ZIP="GazeItems-${TAG:-test}-${{ matrix.name }}.zip"
@@ -86,14 +115,15 @@ jobs:
           cat "$ZIP.sha256"
           echo "ZIP=$ZIP" >> "$GITHUB_ENV"
       - name: Check the .sha256 file against the zip
+        if: steps.probe.outputs.probe != 'true'
         shell: bash
         run: python build/check_sha256.py "$ZIP.sha256"
       - name: Attach it to the draft release (made by release.yml's draft job)
-        if: inputs.tag != ''
+        if: steps.probe.outputs.probe != 'true' && inputs.tag != ''
         shell: bash
         run: gh release upload "$TAG" "$ZIP" "$ZIP.sha256" --clobber
       - name: Keep the built app with this run (no release)
-        if: inputs.tag == ''
+        if: steps.probe.outputs.probe != 'true' && inputs.tag == ''
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}

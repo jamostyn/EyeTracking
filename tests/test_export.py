@@ -13,7 +13,7 @@ import numpy as np
 
 from gaze_items import __main__ as cli
 from gaze_items import export, recording, results, viewer, window
-from tests import synthetic
+from tests import slow, synthetic
 from tests.test_screen import SPOTS
 from tests.test_screen import _Recorded as _ScreenRecorded
 from tests.test_viewer import _Tracked
@@ -151,6 +151,7 @@ class TestObjectExports(_Tracked):
                 os.path.join(self.tmp, "none", "x.csv")]), 1)
 
 
+@slow
 class TestScreenExports(_ScreenRecorded):
     @classmethod
     def setUpClass(cls):

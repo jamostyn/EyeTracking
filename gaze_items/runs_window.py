@@ -18,7 +18,7 @@ work is runs.py's; this only shows it.
 import tkinter as tk
 from tkinter import ttk
 
-from gaze_items import runs, window_fit
+from gaze_items import copying, runs, window_fit
 
 TITLE = "Gaze items: history"
 PALETTE = ("#4e9af1", "#f1a14e", "#5fc97a", "#e0607e", "#b48af0",
@@ -98,6 +98,7 @@ class RunsWindow:
         self.views_text = tk.Text(views_holder, height=3, width=40, wrap="word",
                                   relief="flat", background="#f4f4f4")
         window_fit.add_bars(views_holder, self.views_text)
+        copying.copyable_text(self.views_text)
         self.picked = None
         for number, when, views, change, found, gaze, seconds, looks \
                 in runs.table(self.runs):
@@ -122,6 +123,7 @@ class RunsWindow:
             tree.heading(key, text=title)
             tree.column(key, width=width, anchor="w")
         window_fit.add_bars(holder, tree)
+        copying.copyable_table(tree)
         tree.holder = holder
         return tree
 

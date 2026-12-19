@@ -345,7 +345,8 @@ class Viewer:
         self.timeline = tk.Canvas(
             timeline_row, height=shown, width=200,
             background="#1d1d23", highlightthickness=0,
-            scrollregion=(0, 0, 200, self._timeline_total))
+            scrollregion=(0, 0, 200, self._timeline_total),
+            yscrollincrement=ROW_HEIGHT)
         if self._timeline_total > shown:       # many items: the rows scroll
             bar = ttk.Scrollbar(timeline_row, orient="vertical",
                                 command=self.timeline.yview)
@@ -355,8 +356,8 @@ class Viewer:
         self.timeline.bind("<Configure>", lambda _e: self.draw_timeline())
         self.timeline.bind("<ButtonPress-1>", self._timeline_pressed)
         self.timeline.bind("<B1-Motion>", self._timeline_clicked)
-        self.timeline.bind("<MouseWheel>", lambda e: self.timeline.yview_scroll(
-            -1 if e.delta > 0 else 1, "units"))
+        # Wheel and trackpad: a row per step, a row's height of finger movement per row.
+        window_fit.scroll.add(self.timeline, step_px=ROW_HEIGHT)
 
         body = ttk.Frame(self.win, padding=(10, 0))
         body.pack(fill="both", expand=True)
@@ -462,6 +463,7 @@ class Viewer:
             tree.column(name, width=width, anchor="w", stretch=False)
         bar = ttk.Scrollbar(frame, orient="vertical", command=tree.yview)
         tree.configure(yscrollcommand=bar.set)
+        window_fit.scroll.add(tree)
         tree.pack(side="left", fill="both", expand=True)
         bar.pack(side="left", fill="y")
         return copying.copyable_table(tree, title=title)

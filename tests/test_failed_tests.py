@@ -60,6 +60,15 @@ class TestTheReport(unittest.TestCase):
         many = self.tool.annotations(FAILED * 7)        # GitHub keeps ten
         self.assertEqual(len(many), 10)
         self.assertIn("title=5 more failing tests::", many[-1])
+        # A Windows log ends lines in CRLF; a test id read with a carriage return
+        # still in it was reported as its class name only (2026-12-18 probe).
+        lost = ("ERROR: TestWindow\r (unittest.loader._FailedTest.TestWindow\r)\n" + DASHES
+                + "\nTraceback (most recent call last):\n  File \"loader.py\", line 1\n"
+                "AttributeError: module 'tests.test_x' has no attribute 'TestWindow\r'\n")
+        only, = self.tool.annotations(lost.replace("\n", "\r\n"))
+        self.assertIn("ERROR: TestWindow\\r (unittest.loader._FailedTest.TestWindow\\r)", only)
+        self.assertIn("no attribute 'TestWindow\\r'", only)
+        self.assertEqual(self.tool.annotations(FAILED.replace("\n", "\r\n")), [first, second])
 
     def test_a_stuck_run_says_which_widgets_were_busy_and_where(self):
         """Catches the list of busiest widgets being lost, so that a

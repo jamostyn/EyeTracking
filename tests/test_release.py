@@ -509,7 +509,8 @@ class TestBuildRecipe(unittest.TestCase):
         self.assertLess(package.index("download-model"), package.index("build/test_times.py"))
         self.assertIn("inputs.tag == ''", package)   # kept with the run, not released
         self.assertIn("branches: [dev-tests, dev-probe]", text)
-        self.assertIn(".probe-tests", package)
+        # Windows checks the id file out with CRLF; read raw, no id is found (2026-12-18 probe).
+        self.assertIn("-m unittest -v $(tr -d '\\r' < .probe-tests)", package)
 
 
 class TestReleasedMode(unittest.TestCase):

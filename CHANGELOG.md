@@ -3,6 +3,15 @@
 What changed in each shipped version, newest first. The release
 flow (RELEASING.md) uses a version's section as the notes of its release on GitHub.
 
+## Unreleased
+
+- **Tables copy as tables.** Every table (the viewer's Looks and Items, Recordings, Batch,
+  History) can be copied with a right-click (**Copy row**, **Copy whole table** with its
+  headings) or Cmd+C / Ctrl+C (the selected rows, or the whole table when none is selected). A
+  copied table pastes as a table into Word, Pages, Google Docs, Excel, Google Sheets and email.
+- **Read-only text can be copied.** The run's summary, the help text, History's views and the
+  Pupil Cloud comparison can be selected and copied with the keyboard or a right-click.
+
 ## 0.2.0 — 2026-12-13
 
 Since 0.1.0 the app has been made kinder to a computer you are also using, to small screens, and

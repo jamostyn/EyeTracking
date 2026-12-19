@@ -14,7 +14,7 @@ import numpy as np
 
 from gaze_items import (detect, discover, items, pipeline, recording,
                         results, tracker)
-from tests import synthetic
+from tests import slow, synthetic
 
 KINDS = {"card": "book", "blank": "mouse", "note": "book"}
 
@@ -173,6 +173,7 @@ class TestDiscover(_Desk):
         self.assertIn("marked by hand", str(caught.exception))
         self.assertFalse(os.path.exists(path))
 
+    @slow
     def test_track_finds_nothing_by_itself_and_follows_what_find_saved(self):
         """Jack: "i should be able to process a video without selecting
         any objects without it auto finding them for me". End to end, on

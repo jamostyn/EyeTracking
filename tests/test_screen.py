@@ -15,7 +15,7 @@ import numpy as np
 
 from gaze_items import pipeline, recording, results, screen, screen_pipeline
 from gaze_items import settings, viewer
-from tests import screen_scene, synthetic
+from tests import screen_scene, slow, synthetic
 
 NO_LENS = screen.Lens()
 # Places on the screen to "look at", in screen pixels.
@@ -243,6 +243,7 @@ class _Recorded(unittest.TestCase):
             return list(csv.DictReader(f))
 
 
+@slow
 class TestWholeRun(_Recorded):
     def test_a_screen_run_lists_the_blinks_too(self):
         """Catches screen mode leaving the blinks out (or marking the
@@ -352,6 +353,7 @@ class TestWholeRun(_Recorded):
         self.assertFalse(screen_pipeline.exists(bare))
 
 
+@slow
 class TestViewing(_Recorded):
     def setUp(self):
         import tkinter as tk

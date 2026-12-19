@@ -6,15 +6,29 @@ rest is listed by name only and is part 2 of the onboarding.
 
 ## Layers (a module may import only from its own layer or below)
 1. **Data and arithmetic, no windows**: `recording`, `items`, `looks`, `settings`, `cpu`,
-   `computer`, `history` (Undo/Redo), `places` (Back/Forward; `nav_buttons` is its window side), `nodes`, `onscreen`, `marking`, `angles`, `motion`, `blinks`, `eyes`.
+   `computer`, `history` (Undo/Redo), `places` (Back/Forward; `nav_buttons` is its window side), `nodes`, `onscreen`, `marking`, `angles`, `motion`, `blinks`, `eyes`,
+   `table_copy` (what a copied table puts on the clipboard; `copying` is its window side).
+   Shared parts (`workspace_shared/`, a copy of the workspace's shared code, kept by `tools/sync_shared.py` and shipped):
+   `tables` (the table model and its HTML/RTF/tab versions), `clipboard` (writes them to the system clipboard).
 2. **Finding and following**: `tracker` (an item in every frame), `detect` (the detector
    and its model file), `discover` (finding items nobody marked), `absent`, `stepwise`, `speedlog`.
 3. **A whole run**: `pipeline` (objects mode), `screen` + `screen_pipeline` (screen mode),
    `fixation`/`fixation_seen`/`calibrate` (gaze correction), `runs`, `instances`, `library`, `batch`.
 4. **Reading a finished run, export**: `results`, `export`, `cloud`, `review`, `adjust`, `catalog`.
 5. **Windows (tkinter)**: `window` (main), `viewer`, `*_window`, `*_bar`, `name_box`, `drawing`,
-   `fixation_window`, `window_fit` (smallest sizes, wrapping, scrolling: every window uses it); `launch` (start the app cut loose from Terminal); `__main__` (command line);
+   `fixation_window`, `window_fit` (smallest sizes, wrapping, scrolling: every window uses it), `copying` (every
+   table and read-only text box is copyable through it); `launch` (start the app cut loose from Terminal); `__main__` (command line);
    `selftest` (headless check a built app must pass).
+6. **Dev features** (`gaze_items/dev_only/`, never in a released copy; `--dev` on the command line; whether the
+   folder is there is `__main__.dev_features`): Body mode: `body_model` (the one place MediaPipe is used),
+   `body_parts` (landmarks -> part outlines, skeleton), `body_pipeline` (a run: writes Objects-form files via
+   `pipeline.write_tables` plus `body_landmarks.csv`; `load` adds `.body` to Results), `body_mode` (its side panel and
+   Track/View; the main window takes extra modes through `Window(modes=...)`). Released code knows only generic seams:
+   `Window(modes)`, `settings.add_mode`, `Results.body` (drawn and tabled by the viewer when set),
+   `pipeline.write_tables`, `pipeline._write_sheet(extra=)`. `table_format` (where copied tables are meant to be
+   pasted: a submenu on every table's right-click menu, saved in the dev section of settings.json; switched on by
+   `dev_only.start()`; released code knows `table_copy.use_table_format` and `copying.menu_extras`).
+   Tests: `tests/dev_only/` (also never shipped).
 The tests mirror this: `tests/test_<module>.py`; `tests/window_checks.py` looks over shown windows (GitHub only);
 `build/failed_tests.py` turns a failed run's log into GitHub notes; `tests/synthetic.py` and `screen_scene.py` make the
 made-up recordings every pipeline test uses.
@@ -45,6 +59,8 @@ Question it answers: which item was the person looking at, when.
 | The self-test lists every check and passes from the source | `test_release.TestSelfTest` |
 | The build workflow keeps its order (model, tests, build, check, attach) and has no Intel Mac; the test workflow runs only on `dev-tests` | `test_release` |
 | What is published never holds data, video, models, workspace notes or private words | `test_publish_check` (workspace only) |
+| The app's `workspace_shared/` copy is the workspace's shared code | `test_shared_copy` (workspace only) |
+| Every table and read-only text box is made copyable; the dev section of settings.json survives a save | `test_table_copy` |
 
 ## Not mapped yet (part 2)
 Layers 3-5 apart from the above: screen mode, gaze correction (`fixation*`, `calibrate`), batch and

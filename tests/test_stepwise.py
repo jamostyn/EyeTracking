@@ -13,7 +13,7 @@ import numpy as np
 from gaze_items import (absent, instances, items, pipeline, results, runs,
                         settings, stepwise, viewer, window)
 from gaze_items.absent import Span
-from tests import synthetic
+from tests import slow, synthetic
 from tests.test_editing import _Windowed, _life_size
 from tests.test_looks_and_pipeline import _Recorded
 
@@ -117,6 +117,7 @@ def _found(locations, name) -> list:
     return [n for n, found in enumerate(locations) if found[name] is not None]
 
 
+@slow
 class TestAStepRun(_Recorded):
     """The made-up recording (120 frames; the card is in the picture
     in frames 0 to 59 and 90 on), tracked whole, and then frames 20 to

@@ -38,6 +38,7 @@ class Results:
         self.item_rows = pipeline.item_rows(names, locations, look_list)
         self._starts = [l.start for l in look_list]
         self.screen = None                # screen mode: a ScreenView
+        self.body = None                  # body mode (dev): a BodyView
         # Per frame: the glasses' own gaze (x, y) or None, when the run
         # corrected the gaze (calibrate.py); None when it did not.
         self.raw_points = None

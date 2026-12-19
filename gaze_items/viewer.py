@@ -88,9 +88,10 @@ from tkinter import filedialog, messagebox, ttk
 import cv2
 from PIL import Image, ImageTk
 
-from gaze_items import (absent, blinks, cloud_bar, correction_bar, drawing,
-                        export, eyes, items, motion, name_box, onscreen,
-                        pipeline, recording, review, window_fit)
+from gaze_items import (absent, blinks, cloud_bar, copying, correction_bar,
+                        drawing, export, eyes, items, motion, name_box,
+                        onscreen, pipeline, recording, review, table_copy,
+                        window_fit)
 from gaze_items.adjust import WHOLE, Adjustments, same_state
 from gaze_items.history import History
 from gaze_items.nav_buttons import NavButtons
@@ -105,6 +106,9 @@ PALETTE = ("#4e9af1", "#f1a14e", "#5fc97a", "#e0607e", "#b48af0",
            "#e8d44d", "#4ecfc9", "#f08a5d", "#9aa5b1", "#c9e265")
 ROW_HEIGHT = 16
 LOOKING_LONGEST = 40         # an item's name is cut here in the large "Looking at" line
+# A body run's joint table shows this many rows and scrolls the rest (54 a
+# frame): its own height, so the side column's lists keep theirs.
+JOINT_ROWS_SHOWN = 10
 TIMELINE_ROWS_SHOWN = 5      # more rows than this scroll, so many items never make the window tall
 VIEWER_SIZE = (1240, 680)    # the size it opens at, or the screen's if smaller
 FRAME_KEYS = (("<Left>", -1), ("<Right>", 1))    # a key, and its step
@@ -378,16 +382,21 @@ class Viewer:
                 background="#101014", highlightthickness=1,
                 highlightbackground="#4a4a58")
             self.inset.pack(pady=(2, 8))
+        parts = self.results.body         # body mode (dev): parts, joints
+        word = parts.WORD if parts is not None else "Item"
         ttk.Label(side, text="Looks (click one to go to it)").pack(anchor="w")
         self.looks_tree = self._tree(side, (
-            ("item", "Item", 150), ("start", "Start", 60),
+            ("item", word, 150), ("start", "Start", 60),
             ("end", "End", 60), ("seconds", "Lasted", 60)), height=8)
         self.looks_tree.bind("<<TreeviewSelect>>", self._look_picked)
-        ttk.Label(side, text="Items").pack(anchor="w", pady=(8, 0))
+        ttk.Label(side, text=word + "s").pack(anchor="w", pady=(8, 0))
         self.items_tree = self._tree(side, (
-            ("item", "Item", 130), ("view", "In view", 58),
+            ("item", word, 130), ("view", "In view", 58),
             ("looked", "Looked at", 70), ("looks", "Looks", 46),
             ("first", "First look", 70), ("now", "Now", 62)), height=6)
+        self.joints_tree = None
+        if parts is not None:
+            self._build_joints(side, parts)
         self.canvas = tk.Canvas(body, background="#17171c", width=240,
                                 height=140, highlightthickness=0)
         self.canvas.pack(side="left", fill="both", expand=True)
@@ -402,8 +411,47 @@ class Viewer:
                     (e.x, e.y), (e.x_root, e.y_root)))
         self.canvas.bind("<Motion>", lambda e: self.show_hint((e.x, e.y)))
 
+    def _build_joints(self, side, body) -> None:
+        """The per-frame table of a body run's joints, under the lists:
+        its own height and scroll bar, a Copy button for the whole of it."""
+        head = ttk.Frame(side)
+        head.pack(fill="x", pady=(8, 0))
+        ttk.Button(head, text="Copy", command=self.copy_joints).pack(
+            side="right")
+        self.joints_var = tk.StringVar(value=body.TABLE_TITLE)
+        ttk.Label(head, textvariable=self.joints_var).pack(side="left")
+        # Cmd/Ctrl+C and right-click copy it too (copying.py), the frame
+        # line above the headings.
+        self.joints_tree = self._tree(side, body.HEADINGS,
+                                      height=JOINT_ROWS_SHOWN,
+                                      title=self.joints_title)
+
+    def _show_joints(self, n) -> None:
+        """Frame n's joints in the table, the rows there changed in place
+        (the table keeps its scroll position while playing)."""
+        rows = self.results.body.table(n)
+        self.joints_var.set(self.results.body.TABLE_TITLE if rows
+                            else self.results.body.NONE_FOUND)
+        tree = self.joints_tree
+        have = tree.get_children()
+        for i, row in enumerate(rows):
+            if i < len(have):
+                tree.item(have[i], values=row)
+            else:
+                tree.insert("", "end", iid=str(i), values=row)
+        if len(have) > len(rows):
+            tree.delete(*have[len(rows):])
+
+    def joints_title(self) -> list:
+        """The line copied above the joints table: the frame, and when."""
+        return table_copy.joints_title(self.frame_number, self.seconds())
+
+    def copy_joints(self) -> None:
+        """The joints table on show, as a table, the frame line first."""
+        copying.copy_whole(self.joints_tree, self.joints_title())
+
     @staticmethod
-    def _tree(parent, columns, height):
+    def _tree(parent, columns, height, title=None):
         frame = ttk.Frame(parent)
         frame.pack(fill="both", expand=True)
         tree = ttk.Treeview(frame, columns=[c[0] for c in columns],
@@ -416,7 +464,7 @@ class Viewer:
         tree.configure(yscrollcommand=bar.set)
         tree.pack(side="left", fill="both", expand=True)
         bar.pack(side="left", fill="y")
-        return tree
+        return copying.copyable_table(tree, title=title)
 
     def _fill_tables(self):
         for i, look in enumerate(self.results.looks):
@@ -456,6 +504,8 @@ class Viewer:
         frame = self._read(n)
         if frame is not None:
             locations = self.adjust.shown(n, results.locations[n])
+            if results.body is not None:
+                results.body.draw(frame, n)
             pipeline.draw(frame, locations, results.points[n],
                           results.looked[n])
             theirs = self.cloud_bar.point(n)
@@ -494,6 +544,8 @@ class Viewer:
         self.correction_bar.show(n)
         if abs(float(self.slider.get()) - n) > 0.5:
             self.slider.set(n)
+        if self.joints_tree is not None:
+            self._show_joints(n)
         now = dict(results.in_view(n))
         for name in results.names:
             self.items_tree.set(name, "now", now.get(name, "not found"))

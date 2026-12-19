@@ -65,9 +65,10 @@ jobs:
         # this system. -u: unbuffered, so a test that hangs is named by the last line of the log
         # (the one test started and not finished) before the 2-minute stop in tests/__init__.py.
         # A window probe (dev-probe branch, file .probe-tests = the test ids) runs only those tests.
+        # Windows checks the file out with CRLF: the carriage returns are dropped, or no id is found.
         run: |
           if [ -f .probe-tests ]; then
-            python -u -X faulthandler -m unittest -v $(cat .probe-tests) 2>&1 | tee tests.log
+            python -u -X faulthandler -m unittest -v $(tr -d '\r' < .probe-tests) 2>&1 | tee tests.log
           else
             python -u -X faulthandler build/test_times.py 2>&1 | tee tests.log
           fi

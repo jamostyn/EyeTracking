@@ -25,7 +25,8 @@ MESSAGE_CHARS = 3000    # of one test's message; the rest is cut with a note
 
 
 def annotation(title, text):
-    text = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+    # A carriage return left inside a line (a test id read from a CRLF file) is shown, not dropped.
+    text = text.replace("%", "%25").replace("\r", "\\r").replace("\n", "%0A")
     return f"::error title={title}::{text}"
 
 
@@ -72,7 +73,9 @@ def stopped(lines):
 
 
 def annotations(log):
-    lines = log.splitlines()
+    # Only "\n" ends a line (Windows adds "\r" before it): splitlines() would also break at a stray
+    # "\r" inside a line and hide it, e.g. a test id ending in one (it then names only its class).
+    lines = [line.removesuffix("\r") for line in log.split("\n")]
     why = stopped(lines)
     found = [annotation("Python was stopped", why)] if why else []
     tests = failing_tests(lines)

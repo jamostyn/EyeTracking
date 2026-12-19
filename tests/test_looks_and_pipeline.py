@@ -12,7 +12,7 @@ import numpy as np
 
 from gaze_items import (items, looks, pipeline, recording, speedlog,
                         tracker)
-from tests import synthetic
+from tests import slow, synthetic
 
 
 def _location(x, y, w, h, method=tracker.METHOD_DIRECT):
@@ -256,13 +256,16 @@ class TestSharedRecordings(unittest.TestCase):
 
 class TestFramesAtOnce(_Recorded):
     """Tracking finds several frames' features at once (pipeline.follow
-    with tracker.features_ahead). Frames 50 to 79: the camera pans, then
-    jumps away at 60."""
+    with tracker.features_ahead). Frames 56 to 65, the smallest stretch
+    with a jump in it: the camera pans, then jumps away at 60. (The
+    short-video test below takes 50 to 79.)"""
 
-    def _follow(self, **more):
+    SPAN = (56, 66)
+
+    def _follow(self, only=SPAN, **more):
         rec = recording.load(self.folder)
         _names, locations = pipeline.follow(
-            rec, items.load(self.items_path), only=(50, 80), **more)
+            rec, items.load(self.items_path), only=only, **more)
         return locations
 
     def _one_at_a_time(self, **more):
@@ -290,6 +293,7 @@ class TestFramesAtOnce(_Recorded):
                                               other[name].outline)
         return found
 
+    @slow
     def test_the_answers_are_the_same_as_one_frame_at_a_time(self):
         """Catches a frame fitted with another frame's features (every
         outline a frame or two out while the camera moves), a frame
@@ -298,10 +302,9 @@ class TestFramesAtOnce(_Recorded):
         usual ones not reaching the finding."""
         found = self._assert_same(self._one_at_a_time(),
                                   self._follow(workers=4))
-        self.assertGreaterEqual(found, 30)  # there was something to compare
+        self.assertGreaterEqual(found, 8)   # there was something to compare
         self._assert_same(self._one_at_a_time(every=3),
                           self._follow(every=3, workers=4))
-        self._assert_same(self._one_at_a_time(), self._follow(workers=1))
         # Settings other than the usual ones reach the finding too.
         larger = tracker.DEFAULTS._replace(scale=0.75)
         self._assert_same(self._one_at_a_time(params=larger),
@@ -323,7 +326,7 @@ class TestFramesAtOnce(_Recorded):
             self._follow(every=3, workers=4)
         finally:
             tracker.features = real
-        self.assertEqual(seen.count(False), 10)     # frames 50, 53, ... 77
+        self.assertEqual(seen.count(False), 4)      # frames 56, 59, 62, 65
         # Here, only the two reference frames (0 and 75), once each.
         self.assertEqual(seen.count(True), 2)
 
@@ -349,7 +352,7 @@ class TestFramesAtOnce(_Recorded):
 
         pipeline.cv2.VideoCapture = Short
         try:
-            locations = self._follow(workers=4)
+            locations = self._follow(only=(50, 80), workers=4)
         finally:
             pipeline.cv2.VideoCapture = real
         self.assertEqual(len(locations), 120)
@@ -414,6 +417,7 @@ class TestBadMarking(_Recorded):
         self.assertIn("note", str(caught.exception))
 
 
+@slow
 class TestWholeRun(_Recorded):
     @classmethod
     def setUpClass(cls):

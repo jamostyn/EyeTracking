@@ -532,6 +532,21 @@ beside them, for several recordings at once.
   screen outlined while it is in the picture. See "Fixation screen"
   below.
 
+### Copying tables and text
+
+Every table in the app (the viewer's Looks and Items, Recordings, Batch,
+History) can be copied. Right-click a table for **Copy row** (the row
+under the pointer) or **Copy whole table** (with its headings); Cmd+C on
+a Mac, Ctrl+C on Windows, copies the selected rows, or the whole table
+when none is selected. A copied table pastes as a table: into Word,
+Pages or Google Docs as a table with borders, into Excel or Google
+Sheets as cells, and into an email as a table.
+
+Text boxes that cannot be typed in (the run's summary, the help text,
+History's views, the Pupil Cloud comparison) can be selected and copied
+too: click in one and use Cmd+C / Ctrl+C or Cmd+A / Ctrl+A, or right-click
+for **Copy** and **Select all**.
+
 ### The eyes
 
 Three tick boxes at the top right of the viewer put a panel above the

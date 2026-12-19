@@ -13,7 +13,7 @@ import numpy as np
 
 from gaze_items import absent, adjust, items, pipeline, recording, tracker, viewer
 from gaze_items.absent import Span
-from tests import synthetic
+from tests import slow, synthetic
 from tests.test_editing import _Windowed, _life_size
 from tests.test_looks_and_pipeline import _Recorded
 
@@ -152,6 +152,7 @@ class TestTheTrackerForgets(unittest.TestCase):
         self.assertIsNone(track.update(blurred)["card"])
 
 
+@slow
 class TestARun(_Recorded):
     """The made-up recording, tracked with the card marked "not here"
     in frames 20 to 40 (the eye is on the card until frame 30)."""

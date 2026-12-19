@@ -94,7 +94,7 @@ from PIL import Image, ImageTk
 
 from gaze_items import __version__
 from gaze_items import (absent, angles, batch, batch_window, catalog,
-                        catalog_window, cpu, detect,
+                        catalog_window, copying, cpu, detect,
                         discover, drawing, fixation_window, instances, items,
                         library, library_window, marking, motion, name_box,
                         onscreen,
@@ -551,7 +551,7 @@ class Window:
                       relief="flat", background="#f4f4f4",
                       foreground="#555")
         box.insert("1.0", text)
-        box.configure(state="disabled")
+        copying.copyable_text(box)
         window_fit.add_bars(holder, box)
         return holder
 
@@ -1743,7 +1743,7 @@ class Window:
         widget = tk.Text(holder, width=60, height=12, wrap="none")
         window_fit.add_bars(holder, widget, horizontal=True)
         widget.insert("1.0", text)
-        widget.configure(state="disabled")
+        copying.copyable_text(widget)
         window_fit.fit(box, SUMMARY_SIZE)
         self.summary_window = box
 

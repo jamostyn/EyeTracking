@@ -223,8 +223,15 @@ class TestLaunch(unittest.TestCase):
             # without them, like the released one, refuses --dev).
             has_dev = cli.dev_features() is not None
             if has_dev:
+                from gaze_items import copying, table_copy
+                from gaze_items.dev_only import table_format
+                # --dev switches the table copy choice on: undone after.
+                self.addCleanup(table_copy.use_table_format, None)
+                self.addCleanup(copying.menu_extras.clear)
                 self.assertEqual(cli.main(["--dev", "--detach"]), 0)
                 self.assertEqual(cli.main(["--dev"]), 0)
+                self.assertEqual(copying.menu_extras,
+                                 [table_format.add_choices])
             else:
                 with contextlib.redirect_stderr(io.StringIO()):
                     self.assertEqual(cli.main(["--dev"]), 1)

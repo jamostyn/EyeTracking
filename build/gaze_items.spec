@@ -10,6 +10,8 @@
 import os
 import re
 
+from PyInstaller.utils.hooks import collect_submodules
+
 ROOT = os.path.dirname(SPECPATH)
 MODEL = os.path.join(ROOT, "models", "object_detection_yolox_2022nov.onnx")
 if not os.path.exists(MODEL):
@@ -28,7 +30,10 @@ analysis = Analysis(
     pathex=[ROOT],
     datas=[(MODEL, "models"), (NOTICES, "notices")],
     # Pillow finds Tk through this at run time; the builder cannot see it.
-    hiddenimports=["PIL._tkinter_finder"],
+    # The shared parts (workspace_shared/, a copy kept in the project
+    # folder) are loaded by name, so the builder cannot see them either.
+    hiddenimports=["PIL._tkinter_finder",
+                   *collect_submodules("workspace_shared")],
 )
 archive = PYZ(analysis.pure)
 program = EXE(

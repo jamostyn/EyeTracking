@@ -28,6 +28,8 @@ import json
 import os
 import sys
 
+from gaze_items import table_copy
+
 PROJECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP_NAME = "Gaze Items"
 DATA_ENV = "GAZE_ITEMS_DATA"
@@ -122,11 +124,63 @@ def load(path=None) -> dict:
     return values
 
 
+def _dev_section(path=None) -> dict:
+    """The stored dev section, {} if there is none or it is not a table."""
+    try:
+        with open(path or PATH, encoding="utf-8") as f:
+            stored = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    section = stored.get(DEV_SECTION) if isinstance(stored, dict) else None
+    return dict(section) if isinstance(section, dict) else {}
+
+
 def save(values, path=None) -> None:
-    """Keep `values` (merged over what is stored). Failing to write is
-    not worth interrupting anyone for: the app just forgets."""
+    """Keep `values` (merged over what is stored; the dev section is kept
+    as it is). Failing to write is not worth interrupting anyone for: the
+    app just forgets."""
     merged = load(path)
     merged.update({k: v for k, v in values.items() if k in DEFAULTS})
+    dev = _dev_section(path)
+    if dev:
+        merged[DEV_SECTION] = dev
+    _write(merged, path)
+
+
+# --- dev mode's settings (--dev; gaze_items/dev_only) ---------------------------
+# Kept in their own section of settings.json, so released and dev copies
+# share the file and a released copy never reads them. Released code never
+# calls these.
+DEV_SECTION = "dev"
+# Where copied tables are meant to be pasted: a key of table_copy.FORMATS
+# (choices TABLE_COPY_CHOICES); anything else reads as the default.
+TABLE_COPY_FORMAT = "table_copy_format"
+TABLE_COPY_CHOICES = table_copy.KEYS
+DEV_DEFAULTS = {TABLE_COPY_FORMAT: table_copy.DEFAULT_FORMAT}
+
+
+def get_dev(key, path=None):
+    """A dev setting: the stored value, or its default when it is missing
+    or not one of its choices."""
+    value = _dev_section(path).get(key, DEV_DEFAULTS[key])
+    if key == TABLE_COPY_FORMAT and value not in TABLE_COPY_CHOICES:
+        return DEV_DEFAULTS[key]
+    return value
+
+
+def set_dev(key, value, path=None) -> None:
+    """Keep a dev setting (ValueError for a value that is not a choice)."""
+    if key not in DEV_DEFAULTS:
+        raise KeyError(key)
+    if key == TABLE_COPY_FORMAT and value not in TABLE_COPY_CHOICES:
+        raise ValueError(f"{key}: {value!r} is not one of "
+                         f"{TABLE_COPY_CHOICES}")
+    merged = load(path)
+    merged[DEV_SECTION] = {**_dev_section(path), key: value}
+    _write(merged, path)
+
+
+def _write(merged, path=None) -> None:
     try:
         os.makedirs(os.path.dirname(path or PATH), exist_ok=True)
         tmp = (path or PATH) + ".tmp"

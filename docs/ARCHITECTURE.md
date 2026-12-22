@@ -1,18 +1,19 @@
 # Gaze Items: architecture
 
 Contents: layers · part 1 (the core engine) · agreements · what is not mapped yet.
-Mapped from the code on 2026-12-11 (onboarding R43). Part 1 is mapped and tested; the
+Mapped from the code on 2026-12-11. Part 1 is mapped and tested; the
 rest is listed by name only and is part 2 of the onboarding.
 
 ## Layers (a module may import only from its own layer or below)
 1. **Data and arithmetic, no windows**: `recording`, `items`, `looks`, `settings`, `cpu`,
    `computer`, `history` (Undo/Redo), `places` (Back/Forward; `nav_buttons` is its window side), `nodes`, `onscreen`, `marking`, `angles`, `motion`, `blinks`, `eyes`,
    `table_copy` (what a copied table puts on the clipboard; `copying` is its window side).
-   Shared parts (`workspace_shared/`, a copy of the workspace's shared code, kept by `tools/sync_shared.py` and shipped):
+   Small self-contained parts (`workspace_shared/`):
    `tables` (the table model and its HTML/RTF/tab versions), `clipboard` (writes them to the system clipboard).
 2. **Finding and following**: `tracker` (an item in every frame), `detect` (the detector
    and its model file), `discover` (finding items nobody marked), `absent`, `stepwise`, `speedlog`.
 3. **A whole run**: `pipeline` (objects mode), `screen` + `screen_pipeline` (screen mode),
+   `region` + `region_pipeline` (an object's place in a region: set-up and measuring, then the run),
    `fixation`/`fixation_seen`/`calibrate` (gaze correction), `runs`, `instances`, `library`, `batch`.
 4. **Reading a finished run, export**: `results`, `export`, `cloud`, `review`, `adjust`, `catalog`.
 5. **Windows (tkinter)**: `window` (main), `viewer`, `*_window`, `*_bar`, `name_box`, `drawing`,
@@ -57,9 +58,10 @@ Question it answers: which item was the person looking at, when.
 | Times are seconds from the first frame; frame on show = last frame at or before | `test_timestamps`, `TestRecording` |
 | A built app and the source find the model, settings and log in the right places; the data folder setting moves all of them | `test_release.TestWhereFilesLive` |
 | The self-test lists every check and passes from the source | `test_release.TestSelfTest` |
+| `object_in_region.csv` and `run.json` written by `region_pipeline.run` are read back by `region_pipeline.load` (the box's last result); formats in DATA_FORMATS.md | `test_region_pipeline` (written), `test_window_fit.TestDialogs.test_the_object_in_a_region_box` (shown, GitHub only) |
 | The build workflow keeps its order (model, tests, build, check, attach) and has no Intel Mac; the test workflow runs only on `dev-tests` | `test_release` |
-| What is published never holds data, video, models, workspace notes or private words | `test_publish_check` (workspace only) |
-| The app's `workspace_shared/` copy is the workspace's shared code | `test_shared_copy` (workspace only) |
+| What is published never holds data, video, models, private notes or private words | `test_publish_check` (not published) |
+| The app's `workspace_shared/` copy matches its source | `test_shared_copy` (not published) |
 | Every table and read-only text box is made copyable; the dev section of settings.json survives a save | `test_table_copy` |
 
 ## Not mapped yet (part 2)

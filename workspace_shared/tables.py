@@ -5,8 +5,7 @@ read from pasted HTML, tab-separated text or a markdown table, and written
 as HTML (for a document, a spreadsheet, an email, or our own apps), RTF,
 tab-separated text, spaced plain text, or markdown. `detect` finds a table in
 what the clipboard holds. Pure logic, standard library only; the JSON files
-in `shared/python/fixtures/tables/` hold the expected results and are shared
-with the JavaScript twin, so keep the two in step.
+hold the expected results.
 """
 import html as _html
 import re

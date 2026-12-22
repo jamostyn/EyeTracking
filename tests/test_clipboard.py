@@ -1,7 +1,7 @@
 """clipboard: the pure pieces (CF_HTML header, RTF escaping, osascript arguments,
 Windows payloads, choice of writer) and the write flow with a stand-in widget, all
 without a window. RealClipboardTest writes to the real clipboard and reads it back;
-it runs only with WS_REAL_CLIPBOARD=1 on a Mac or Windows (a project's GitHub CI),
+it runs only with WS_REAL_CLIPBOARD=1 on a Mac or Windows (GitHub CI),
 never in the agent sandbox."""
 import gc
 import os

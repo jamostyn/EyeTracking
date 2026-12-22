@@ -29,6 +29,14 @@ Command line:
                                              screen_layout.json or a gang-
                                              experiment Experiment_Log.csv;
                                              it is copied into RECORDING
+  python -m gaze_items region RECORDING [--instance NAME]
+                                             where the object was in the
+                                             region, every frame, as set
+                                             up in the window (Object in
+                                             a region; region.json in the
+                                             tracking instance's folder;
+                                             the first instance unless
+                                             named)
   python -m gaze_items export RECORDING FORM out.csv [--screen]
                                              write a finished run's gaze as
                                              one csv. FORM: fixations (one
@@ -69,6 +77,7 @@ import os
 from gaze_items import cpu, detect, discover, items, looks, pipeline
 from gaze_items import recording, speedlog
 from gaze_items import export, results, screen, screen_pipeline
+from gaze_items import instances, region, region_pipeline
 
 
 def _progress(done, total):
@@ -137,7 +146,10 @@ def main(argv=None) -> int:
     on_screen.add_argument("--video", action="store_true")
     find = sub.add_parser("find")
     find.add_argument("recording")
-    for heavy in (track, on_screen, find):
+    in_region = sub.add_parser("region")
+    in_region.add_argument("recording")
+    in_region.add_argument("--instance")
+    for heavy in (track, on_screen, find, in_region):
         heavy.add_argument("--cores", choices=cpu.LEVELS, default=cpu.ALL)
         heavy.add_argument("--speed-log", metavar="FILE")
     sub.add_parser("download-model")
@@ -187,6 +199,15 @@ def main(argv=None) -> int:
                 return 0
             if args.command == "frame":
                 return _frame(args)
+            if args.command == "region":
+                folder = instances.folder(
+                    args.recording,
+                    args.instance or instances.FIRST)
+                run = region_pipeline.run(args.recording, folder,
+                                          progress=_progress)
+                print("\n" + run.summary)
+                print(f"Results are in {run.out_dir}")
+                return 0
             if args.command == "find":
                 rec = recording.load(args.recording)
                 found = discover.find_and_save(
@@ -215,7 +236,7 @@ def main(argv=None) -> int:
                 return 0
     except (recording.RecordingError, items.ItemsError,
             detect.DetectError, screen.LayoutError,
-            export.ExportError) as e:
+            export.ExportError, region.RegionError) as e:
         print(f"\nCould not run: {e}", file=sys.stderr)
         return 1
     if args.detach:

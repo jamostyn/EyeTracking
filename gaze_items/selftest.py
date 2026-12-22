@@ -143,7 +143,7 @@ def check_notices():
 
 
 def check_table_copy():
-    """The shared parts that copy tables (tables, clipboard) are in the app
+    """The parts that copy tables (tables, clipboard) are in the app
     and write a table: they are loaded by name, so a build can leave them
     out unseen."""
     from gaze_items import table_copy

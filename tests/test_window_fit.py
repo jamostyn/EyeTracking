@@ -13,13 +13,17 @@ import ast
 import datetime
 import os
 import shutil
+import tempfile
 import types
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from gaze_items import (batch_window, catalog_window, library_window,
-                        name_box, recording, runs, runs_window, viewer, window,
+import numpy as np
+
+from gaze_items import (batch_window, catalog_window, items, library_window,
+                        name_box, recording, region, region_pipeline,
+                        region_window, runs, runs_window, viewer, window,
                         window_fit)
 from tests import STUCK_AFTER_S, synthetic, window_checks
 from tests.test_cloud import SPANS, _CloudFiles
@@ -58,7 +62,7 @@ class TestWithoutAWindow(unittest.TestCase):
         self.assertEqual(label.options["wraplength"], 500 - 22)
 
     def test_a_row_that_is_too_narrow_says_what_each_control_asks_for(self):
-        """Catches a failed run naming only the row's total (R73: two rounds of
+        """Catches a failed run naming only the row's total (two rounds of
         guessing which control to move), or the numbers cut off in the report."""
         def widget(kind, text, width, kids=(), **packed):
             return types.SimpleNamespace(
@@ -109,6 +113,9 @@ class _Fits(_Windowed):
             self.found.append(f"error in a handler: {error!r}")
         self.events = window_checks.Events(self.root, STUCK_AFTER_S - 20)
         self.addCleanup(self.events.stop)
+        # A pointer resting on a widget must not draw a tip into the window being checked.
+        region_window.tooltip.set_delay(10 ** 6)
+        self.addCleanup(region_window.tooltip.set_delay, None)
         # The main window is up before any box opens over it, as in the app.
         self.root.deiconify()
         self.assertTrue(window_checks.settle(self.root, self.events),
@@ -206,6 +213,38 @@ class TestDialogs(_Fits):
         """Catches the name buttons growing wider and taller than the screen with 150 items."""
         box = name_box.NameBox(self.root, [f"item {i} " + "x" * 50 for i in range(150)])
         self.check(self.closes(box.win), "name box")
+        self.finish()
+
+    def test_the_object_in_a_region_box(self):
+        """Catches Find in every frame or Close pushed out, or a long item name or reason
+        cutting off, in each region kind's set-up (four corners with a size, five corners,
+        the marked screen with a long layout line), and the result with 3,000 frames whose
+        path leaves the region, at the box's smallest size."""
+        long_name = "item " + "with a very long name " * 4
+        views = [items.View(long_name + "four", 0, items.box_quad(10, 10, 200, 100)),
+                 items.View(long_name + "five", 3, np.float32(
+                     [[0, 0], [90, 0], [120, 40], [60, 90], [0, 60]])),
+                 items.View("cup", 0, items.box_quad(40, 40, 30, 30))]
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        host = types.SimpleNamespace(
+            _busy=False, region_views=lambda: views, work_folder=lambda: folder,
+            layout_text=lambda: "Layout: " + LONG, layout_chosen=lambda: False,
+            choose_layout=lambda parent=None: None, start_region=lambda setup: None,
+            open_folder=lambda path: None)
+        box = region_window.RegionBox(self.root, host)
+        self.closes(box.win)
+        for choice in (views[0].name, views[1].name, region.SCREEN_CHOICE):
+            box.region_var.set(choice)
+            box._region_chosen()
+            self.check(box.win, f"region box, set-up, {choice[-20:]}")
+        rows = [region_pipeline.Row(n, n / 30, n, 200.0 * np.sin(n / 300),
+                                    50 + 80.0 * np.cos(n / 200), n % 3 != 0, 1.0,
+                                    "direct", "direct", 1.0, None, None, None)
+                for n in range(3000)]
+        box.show_result(region_pipeline.RegionRun(
+            folder, region.Setup(long_name, "cup", region.KIND_CORNERS, 120.0, 80.0, "cm"),
+            "cm", region.rectangle(120, 80), rows, "", "2026-12-21 10:00"))
+        self.check(box.win, "region box, result")
         self.finish()
 
     def test_what_is_added_to_a_scrolling_area_later_can_be_reached(self):

@@ -9,10 +9,8 @@ A window can never be made so small that a control is hidden, cut off or overlap
 - ``scrolled`` is a frame whose content scrolls up and down; ``add_bars`` gives a table,
   list or text box its scrollbars. Both ask for very little room, so what sits around them
   (the buttons) decides the smallest size and stays in view. Both scroll with the mouse wheel
-  and trackpad gestures through the workspace's shared ``scroll`` part.
+  and trackpad gestures through the ``scroll`` part.
 - ``shorten`` cuts one very long name for display (the full name is kept by the caller).
-The same idea, with the same names, is in Tutoring Software (``window_fit.py``); each project
-keeps its own copy (nothing in ``shared/`` yet, see KNOWLEDGE.md).
 """
 
 from __future__ import annotations

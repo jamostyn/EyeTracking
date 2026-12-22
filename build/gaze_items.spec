@@ -30,8 +30,7 @@ analysis = Analysis(
     pathex=[ROOT],
     datas=[(MODEL, "models"), (NOTICES, "notices")],
     # Pillow finds Tk through this at run time; the builder cannot see it.
-    # The shared parts (workspace_shared/, a copy kept in the project
-    # folder) are loaded by name, so the builder cannot see them either.
+    # The parts in workspace_shared/ are loaded by name, so the builder cannot see them either.
     hiddenimports=["PIL._tkinter_finder",
                    *collect_submodules("workspace_shared")],
 )

@@ -18,11 +18,11 @@ beside the plain one, and read the HTML version back. Standard library only.
 tkinter is never imported here; the pure pieces (CF_HTML header, RTF escaping,
 osascript arguments, choice of writer) are tested without a window.
 
-Real clipboard tests (shared/python/tests/test_clipboard.py, RealClipboardTest) write
+Real clipboard tests (test_clipboard.py, RealClipboardTest) write
 through `write` and read back through `read_html` and Tk. They are skipped unless the
 environment variable WS_REAL_CLIPBOARD=1 is set, on a Mac or Windows with a screen.
-A project that uses this part copies that test file next to its own tests (with the
-part, like its other shared parts) and turns it on in its GitHub workflow, in the
+An app that uses this part keeps that test file with its own tests
+and turns it on in its GitHub workflow, in the
 macos-latest and windows-latest jobs only:
 
     - name: Real clipboard write-then-read

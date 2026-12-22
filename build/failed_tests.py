@@ -7,7 +7,7 @@ what kept changing just before (tests/window_checks.py prints it), the line that
 stopped and the stack of every thread. After it, one annotation per failing test: its name, where
 in the tests it failed, and everything its assertion said (the window checks say one finding per
 line). GitHub keeps ten; past that, the last one names the tests that did not fit. Used by
-tests.yml. The same idea as Tutoring Software's tools/failed_tests.py (own copy, see KNOWLEDGE.md).
+tests.yml.
 """
 import re
 import sys

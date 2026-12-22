@@ -72,8 +72,7 @@ jobs:
           else
             python -u -X faulthandler build/test_times.py 2>&1 | tee tests.log
           fi
-      # The shared clipboard part's real write-then-read test (tests/test_clipboard.py, copied with the part by
-      # the workspace): it writes the system clipboard and reads it back, so it runs only here, on the
+      # The clipboard part's real write-then-read test (tests/test_clipboard.py, kept with the part): it writes the system clipboard and reads it back, so it runs only here, on the
       # Mac and Windows jobs (probe runs too), never on a developer's machine by itself.
       - name: Real clipboard write-then-read
         if: ${{ !inputs.skip_tests }}

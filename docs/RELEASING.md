@@ -23,7 +23,7 @@ Releases happen by themselves when ready: everything requested is built,
    the changelog lists, the changelog has no text under it, the tests fail on the copy
    that would be published, or the publish check finds data, a private word or a private path. It copies
    only the shippable files into a clean clone of EyeTracking
-   (kept in the workspace's scratch folder), commits as the GitHub no-reply address, tags `v0.2.1`, and STOPS,
+   (kept in a scratch folder), commits as the GitHub no-reply address, tags `v0.2.1`, and STOPS,
    printing the two push commands.
 5. Check the outgoing files, then run the two printed commands (the first pushes `main`, the second the tag).
    The tag starts the release workflow.

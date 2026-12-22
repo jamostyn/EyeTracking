@@ -197,7 +197,7 @@ class TestTheDevSetting(unittest.TestCase):
 class TestEverythingShownCanBeCopied(unittest.TestCase):
     def test_every_table_and_text_box_is_made_copyable(self):
         """Catches a new table or read-only text box nobody can copy from
-        (workspace rule: all shown text can be copied)."""
+        (all shown text can be copied)."""
         package = Path(copying.__file__).parent
         for path in [*package.glob("*.py"), *package.glob("dev_only/*.py")]:
             text = path.read_text(encoding="utf-8")

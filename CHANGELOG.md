@@ -5,7 +5,18 @@ flow (RELEASING.md) uses a version's section as the notes of its release on GitH
 
 ## Unreleased
 
-- **Trackpad scrolling everywhere.** Two-finger scrolling on a Mac trackpad now scrolls every
+- **Object in a region.** Outline a region (a table top, a tray, any shape) and an object once; the
+  app finds both in every frame and writes where the object was in the region, frame by frame: in
+  real units with the camera's tilt undone for a four-cornered region of known size or the marked
+  screen, or in pixels of the frame you outlined it on for any other shape. Also inside or outside,
+  the distance to the edge, and how each was found. A plan of the region shows the object's path.
+  New files only (`region.json`, `region_output/`); nothing you saved changes.
+
+## 0.3.1 — 2026-12-19
+
+Trackpad scrolling now works everywhere. Nothing you saved needs changing.
+
+- **Trackpad two-finger scrolling now works in every panel, table and list on the Mac.** It scrolls every
   list, table, text box and scrolling panel (the viewer's side column and item rows too), as the
   mouse wheel does. A scrolling panel now scrolls with the pointer anywhere over it, not only over
   its background, and a gesture moves it as far as the fingers move. Over a drop-down, the wheel

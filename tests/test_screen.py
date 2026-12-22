@@ -48,7 +48,7 @@ class TestLayout(unittest.TestCase):
             w = csv.writer(f)
             w.writerow(["log_type", "log_value", "session_time"])
             w.writerow([0, "session start", "0.1"])
-            w.writerow([0, screen.GANGS_PREFIX + json.dumps(setup), "0.6"])
+            w.writerow([0, screen.SETUP_PREFIX + json.dumps(setup), "0.6"])
         layout = screen.load(path)
         self.assertEqual((layout.width, layout.height), (1728.0, 1117.0))
         self.assertEqual(layout.markers[1], (1512.0, 24.0, 192.0, 192.0))

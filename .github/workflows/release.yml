@@ -7,7 +7,7 @@ name: Release
 # A last job ("publish") runs only when the draft job and BOTH builds succeeded: it checks that the release
 # holds each zip and its .sha256, then publishes it (users' apps only see a published release). If anything
 # failed, the release stays a draft. A re-run on an already published release changes nothing. Drafts do not
-# lock a tag, so two jobs each creating one made two (seen in Autobattler Helper): only "draft" creates.
+# lock a tag, so two jobs each creating one made two: only "draft" creates.
 # A small job ("tested") checks whether dev-tests already passed these exact files; if so the build skips the tests.
 on:
   push:

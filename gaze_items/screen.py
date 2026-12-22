@@ -44,7 +44,7 @@ import cv2
 import numpy as np
 
 LAYOUT_NAME = "screen_layout.json"
-GANGS_PREFIX = "eye tracking: "
+SETUP_PREFIX = "eye tracking: "
 CORNER_TURN = 2
 MIN_MARKERS = 2            # markers a frame needs for the screen to be
                            # placed by them alone
@@ -99,8 +99,8 @@ def load(path) -> Layout:
             with open(path, newline="", encoding="utf-8") as f:
                 for row in csv.DictReader(f):
                     value = row.get("log_value") or ""
-                    if value.startswith(GANGS_PREFIX):
-                        return from_data(json.loads(value[len(GANGS_PREFIX):]))
+                    if value.startswith(SETUP_PREFIX):
+                        return from_data(json.loads(value[len(SETUP_PREFIX):]))
             raise LayoutError(
                 f"{os.path.basename(path)} has no \"eye tracking:\" line: "
                 "that session was not run with Eye tracking ticked, so it "

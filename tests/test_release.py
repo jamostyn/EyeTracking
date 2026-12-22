@@ -516,9 +516,9 @@ class TestBuildRecipe(unittest.TestCase):
 class TestReleasedMode(unittest.TestCase):
     def test_a_copy_without_dev_features_runs_and_refuses_dev(self):
         """A released copy is the app with gaze_items/dev_only left out,
-        and the shared code it ships (workspace_shared/). Catches released
+        and the parts it ships (workspace_shared/). Catches released
         code that needs a dev file (it would not start), the copy reaching
-        for shared code outside itself (a development install has it; a
+        for code outside itself (a development install has it; a
         GitHub machine and a user do not), and --dev doing anything there
         but saying it has none."""
         tmp = tempfile.mkdtemp(prefix="gaze-released-")
@@ -527,7 +527,7 @@ class TestReleasedMode(unittest.TestCase):
         for part in ("gaze_items", "workspace_shared"):
             shutil.copytree(os.path.join(ROOT, part), os.path.join(tmp, part),
                             ignore=skip)
-        # Only the copy's own shared code may be found.
+        # Only the copy's own parts may be found.
         start = ("import os, runpy, sys; sys.path[:] = [p for p in sys.path "
                  "if not os.path.isdir(os.path.join(p, 'workspace_shared'))]; "
                  "sys.path.insert(0, os.getcwd()); sys.argv[0] = 'gaze_items'; "

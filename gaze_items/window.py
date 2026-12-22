@@ -98,7 +98,8 @@ from gaze_items import (absent, angles, batch, batch_window, catalog,
                         discover, drawing, fixation_window, instances, items,
                         library, library_window, marking, motion, name_box,
                         onscreen,
-                        pipeline, recording, results, runs, runs_window,
+                        pipeline, recording, region, region_pipeline,
+                        region_window, results, runs, runs_window,
                         screen, screen_pipeline, settings, speedlog,
                         steps_bar,
                         stepwise, viewer, window_fit)
@@ -200,6 +201,7 @@ class Window:
             initialvalue=suggested, parent=self.root)
         self.viewer = None
         self.runs_window = None
+        self.region_box = None           # "Object in a region" (region_window)
         self.suggested = None            # the recording's motion.Suggestions
         self.frame_number = 0
         self.scale = 1.0
@@ -453,7 +455,16 @@ class Window:
         self.sides = {settings.MODE_SCREEN: self.screen_side,
                       settings.MODE_OBJECTS: side}
         side.pack(side="right", fill="y", padx=(8, 0))
-        ttk.Label(side, text="Items marked").pack(anchor="w")
+        # The list's own line: what is marked, and where one item sits in
+        # another (it uses the whole list).
+        heading = ttk.Frame(side)
+        heading.pack(fill="x")
+        ttk.Label(heading, text="Items marked").pack(side="left")
+        self.region_button = ttk.Button(heading, text="Object in a region…",
+                                        command=self.object_in_region)
+        self.region_button.pack(side="right")
+        region_window.tooltip.add(self.region_button,
+                                  region_window.TIPS["button"])
         holder = ttk.Frame(side)
         holder.pack(fill="both", expand=True)
         self.listbox = tk.Listbox(holder, width=30, height=3)
@@ -616,6 +627,7 @@ class Window:
     def _load_instance(self):
         """Take up the items, saved items and results of the instance
         being worked on."""
+        self._close_region_box()     # it shows the instance left
         self.marking = Marking(size=self.size)
         if os.path.exists(self.items_path()):
             try:
@@ -759,6 +771,7 @@ class Window:
         """Show the side panel of the mode chosen, and offer the results
         that mode has for the recording that is open."""
         self.draft.clear()
+        self._close_region_box()     # it works on Objects mode's items
         self._note_frame()           # where it was, for Back
         shown = self.sides.get(self.mode.get(), self.objects_side)
         for side in self.sides.values():
@@ -807,24 +820,24 @@ class Window:
             f"{len(layout.markers)} markers (ids "
             f"{', '.join(str(i) for i in sorted(layout.markers))}).")
 
-    def choose_layout(self):
+    def choose_layout(self, parent=None):
         if self.rec is None or self._busy:
             return
         path = filedialog.askopenfilename(
-            parent=self.root,
+            parent=parent or self.root,
             title="Experiment_Log.csv of the session, or a screen_layout.json",
             filetypes=[("Layout", "*.csv *.json"), ("All files", "*")])
         if path:
-            self.set_layout(path)
+            self.set_layout(path, parent)
 
-    def set_layout(self, path) -> bool:
+    def set_layout(self, path, parent=None) -> bool:
         """Take the screen layout from a file and keep it with the
         recording. False (and the reason shown) if it is not one."""
         try:
             layout = screen.load(path)
         except screen.LayoutError as e:
             messagebox.showerror("Not a screen layout", str(e),
-                                 parent=self.root)
+                                 parent=parent or self.root)
             return False
         screen.save(screen_pipeline.layout_path(self.rec.path), layout)
         self._show_layout()
@@ -1499,6 +1512,8 @@ class Window:
             button.configure(state="disabled")
         self._show_instances()                   # no change of instance now
         self.status_var.set(status)
+        if self._region_box_open():
+            self.region_box.busy(True)
         self._doing, self._pace = status, stepwise.Pace(self.clock())
         level = self.cores_level()         # read here: Tk's own thread
         self._speed_log = (speedlog.new_path(self.files_home)
@@ -1625,6 +1640,68 @@ class Window:
         except Exception as e:            # shown to the person, not lost
             self._messages.put(("failed", e))
 
+    # --- an object in a region (region_window.py, region_pipeline.py) -------------
+    def object_in_region(self):
+        """Open the "Object in a region" box (or bring it forward)."""
+        if self.rec is None:
+            self.status_var.set("Open a recording first.")
+            return None
+        if self._region_box_open():
+            self.region_box.win.lift()
+            return self.region_box
+        self.region_box = region_window.RegionBox(self.root, self)
+        return self.region_box
+
+    def _region_box_open(self) -> bool:
+        return self.region_box is not None and self.region_box.exists()
+
+    def _close_region_box(self):
+        if self._region_box_open():
+            self.region_box.close()
+        self.region_box = None
+
+    def region_views(self) -> list:
+        """The items marked in the instance worked on."""
+        return list(self.marking.views)
+
+    def layout_chosen(self) -> bool:
+        return self.rec is not None and os.path.exists(
+            screen_pipeline.layout_path(self.rec.path))
+
+    def layout_text(self) -> str:
+        """The screen layout of the recording open, in a line."""
+        if not self.layout_chosen():
+            return "Layout: none chosen for this recording."
+        try:
+            layout = screen.load(screen_pipeline.layout_path(self.rec.path))
+        except screen.LayoutError as e:
+            return f"Layout: {e}"
+        return (f"Layout: screen {layout.width:.0f} x {layout.height:.0f} "
+                f"pixels, {len(layout.markers)} markers.")
+
+    @staticmethod
+    def open_folder(folder) -> None:
+        open_folder(folder)
+
+    def start_region(self, setup):
+        """Save the set-up and find the region and the object in every
+        frame. Raises region.RegionError if the set-up cannot be saved."""
+        if self.rec is None or self._busy:
+            raise region.RegionError("Wait for the job running to finish.")
+        region.save_setup(self.work_folder(), setup)
+        self._step_run = False
+        self._start("Finding the region and the object…", self._region_work,
+                    self.rec.path, self.work_folder())
+
+    def _region_work(self, path, folder):
+        try:
+            run = region_pipeline.run(
+                path, folder, progress=lambda done, total: self._messages.put(
+                    ("progress", done, total)))
+            self._messages.put(("region_done", run))
+        except Exception as e:            # shown to the person, not lost
+            self._messages.put(("region_failed", str(e)))
+
     # --- a batch ----------------------------------------------------------------
     def show_batch(self):
         """Open the Batch box (batch_window.py): which recordings, which
@@ -1674,6 +1751,8 @@ class Window:
         if kind == "progress":
             self.progress.configure(maximum=max(message[2], 1),
                                     value=message[1])
+            if self._region_box_open():
+                self.region_box.show_progress(message[1], message[2])
             if self._pace is not None:   # "Tracking…  42%  about 3 min left"
                 self.status_var.set(self._doing + "  " + self._pace.text(
                     message[1], message[2], self.clock()))
@@ -1691,7 +1770,20 @@ class Window:
             button.configure(state="normal")
         self._show_instances()
         self.progress.configure(value=0)
-        if kind == "found":
+        if self._region_box_open():
+            self.region_box.busy(False)
+        if kind == "region_done":
+            self.status_var.set("Object in a region: done.")
+            if self._region_box_open():
+                self.region_box.show_result(message[1])
+        elif kind == "region_failed":
+            self.status_var.set("Object in a region: not done.")
+            if self._region_box_open():
+                self.region_box.show_failure(message[1])
+            else:
+                messagebox.showerror("Object in a region", message[1],
+                                     parent=self.root)
+        elif kind == "found":
             self.marking = self._marked(message[1].views)
             self._note_move()
             self._refresh_list()

@@ -15,8 +15,6 @@ It runs on this computer only. It needs no Pupil Cloud account and no
 Neon Player export: it reads the recording folder as it comes off the
 phone.
 
-Separate from the gangs experiment software; nothing here is used by it.
-
 ## Getting the app
 
 No Python needed. On https://github.com/jamostyn/EyeTracking/releases
@@ -1098,6 +1096,67 @@ camera's calibration, and it is used to undo that bend before the
 screen is placed; without it the markers fit a flat screen about a third
 worse.
 
+## Object in a region
+
+Where one item sits inside another, in every frame, in the region's own
+units: a cup on a table top of known size, in centimetres from the
+table's corner, with the camera's tilt undone. You outline the region
+and the object once; both are then found in every frame.
+
+1. In **Objects** mode, outline the region and the object as items (click
+   round the edge, or drag a box). A region of known size needs exactly
+   four corners.
+2. Press **Object in a region…** (beside "Items marked").
+3. Choose **1. Region** and **2. Object**. Under **3. Region size**:
+   - a four-cornered item: **I know its real size**, then Width (the top
+     edge as outlined), Height and Units; or **No real size**;
+   - any other outline: nothing to type; positions are in pixels of the
+     frame you outlined it on (see below);
+   - **Screen found by markers**: the screen of Screen mode, found by its
+     AprilTag markers (choose its layout here or in Screen mode); a real
+     width and height are optional, else positions are in the layout's
+     screen pixels.
+4. **Find in every frame**. Every frame is searched, whatever Search
+   says; "While tracking, use" applies. The box shows how far it is.
+5. The result: how many frames had the object placed and how many of
+   those were inside, and a plan of the region drawn to scale with the
+   object's path (blue dot inside, orange square outside, the line
+   broken where something was not found). **Open results folder** has
+   the table. **Change set-up** goes back; finding again replaces the
+   result. The box shows the last result when it opens again.
+
+How each kind of region is measured:
+
+- **Four corners, real size**: the four corners, as found in each frame,
+  give the transform from the picture to a flat width x height rectangle
+  (the lens bend undone first, as in Screen mode). Origin: the corner
+  nearest the top left of the picture on the frame you outlined it on;
+  x along the top edge, y down the side.
+- **Screen found by markers**: as Screen mode places the screen (markers,
+  then its look, then one marker), scaled to the real size if given.
+- **Any outline** (or four corners with no real size): the region's
+  shape has no known size, so positions are where the object would be on
+  the frame you outlined the region on, in that frame's pixels, from the
+  top left of the box round the outline; x right, y down. These are not
+  corrected for the camera's tilt on that frame.
+
+The object's position is the center of its outline as found, taken to lie
+flat on the region. A tall object's center sits above the surface, so on
+a tilted view its position is a little off. An object half off the
+picture has the center of the half that shows (`object_in_view` says how
+much showed). Frames an item is marked "not here" give it no position.
+
+Results go in `region_output` in the tracking instance's folder:
+`object_in_region.csv` (one row per video frame: time, position, inside
+or outside, distance to the edge, how the region and the object were
+found or `lost`, both in the picture), `run.json` and `summary.txt`.
+Every column is described in `docs/DATA_FORMATS.md`.
+
+Checked on made-up videos only (a tilting camera, the object moving out
+of the region and back, frames where the object or everything is
+hidden): every position placed was within 1% of the region's size of the
+true one. Not yet tried on a real recording.
+
 ## How it decides
 
 **What the items are** (`gaze_items/discover.py`, `detect.py`): the video
@@ -1641,13 +1700,16 @@ From this folder:
 .venv/bin/python -m gaze_items find RECORDING
 .venv/bin/python -m gaze_items screen RECORDING --layout Experiment_Log.csv
 .venv/bin/python -m gaze_items export RECORDING fixations out.csv
+.venv/bin/python -m gaze_items region RECORDING
 .venv/bin/python -m gaze_items frame RECORDING 426 frame426.jpg
 ```
 
 `track` follows the items in `RECORDING/items.json`; with no such file
 the run has no items (the gaze, the blinks and the gaze correction
-only). `find` finds everyday objects and writes that file. The command line works on
-the first tracking instance only.
+only). `find` finds everyday objects and writes that file. `region` runs
+"Object in a region" as set up in the window (`--instance NAME` for
+another tracking instance). The command line works on the first
+tracking instance only, unless named.
 
 `--every 2` searches every second frame (twice as fast, outlines up to
 one frame stale); `--cores half` (or `one`) keeps `track`, `screen` and

@@ -11,10 +11,10 @@ IMPORTANT: this file runs before any test imports the app. Do not import
    a throwaway folder, so no test can read or change the person's
    recordings, saved items, runs, settings or log. The example data kept in
    the project folder is never touched by a test run.
-2. Inside the workspace, keeps every temporary file under
-   <workspace>/.scratch/gaze-tests/ (workspace rule). Elsewhere (GitHub's
+2. In a development checkout (marked by a LOCK.md file at its top), keeps
+   every temporary file under .scratch/gaze-tests/ there. Elsewhere (GitHub's
    machines, a plain copy) the system temp folder is used.
-3. In Claude's agent sandbox (env SANDBOX_RUNTIME) starting the window
+3. In an agent sandbox (env SANDBOX_RUNTIME) starting the window
    toolkit crashes Python, and macOS then shows a "Python quit
    unexpectedly" window. There, a test that tries to start a window is
    skipped ("needs window") instead; the same tests run on a real Mac and on
@@ -31,12 +31,16 @@ import shutil
 import tempfile
 import unittest
 
-_WORKSPACE = os.path.dirname(os.path.dirname(os.path.dirname(
+_TOP = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.dirname(os.path.abspath(__file__)))))
-if os.path.isfile(os.path.join(_WORKSPACE, "LOCK.md")):
-    _SCRATCH = os.path.join(_WORKSPACE, ".scratch", "gaze-tests")
+if os.path.isfile(os.path.join(_TOP, "LOCK.md")):
+    _SCRATCH = os.path.join(_TOP, ".scratch", "gaze-tests")
     os.makedirs(_SCRATCH, exist_ok=True)
     tempfile.tempdir = _SCRATCH
+    # One maths thread in a development checkout. Set here, before numpy or OpenCV is imported,
+    # so no test command needs settings typed in front of it. GitHub keeps its own.
+    os.environ["OMP_NUM_THREADS"] = "1"
+    os.environ["OPENCV_FOR_THREADS_NUM"] = "1"
 
 DATA_FOLDER = tempfile.mkdtemp(prefix="gaze-items-data-")
 os.environ["GAZE_ITEMS_DATA"] = DATA_FOLDER
